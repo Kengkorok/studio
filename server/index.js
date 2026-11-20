@@ -21,6 +21,7 @@ import { agentRoutes, agentCount } from './agent.js';
 import { mcpRoutes } from './mcp.js';
 import { feedRoutes, mulaFeed } from './feed.js';
 import { lamanRoutes } from './laman.js';
+import { ideaRoutes } from './idea.js';
 
 const SITE = (process.env.SITE_URL || 'https://korokk.com').replace(/\/$/, '');
 const STUDIO_URL = (process.env.STUDIO_URL || 'https://studio.korokk.com').replace(/\/$/, '');
@@ -102,6 +103,9 @@ app.use('/api/*', async (c, next) => {
 
 // Laman utama: draf, pratonton dan terbit _data/laman.yml
 app.route('/api/laman', lamanRoutes({ uploadId: LAMAN_ID, uploads: UPLOADS, site: SITE }));
+
+// Bank idea kandungan (tab Idea)
+app.route('/api/idea', ideaRoutes({ uploads: UPLOADS, studioUrl: STUDIO_URL, sendFile }));
 
 app.get('/api/me', (c) => c.json({ email: c.get('email'), repo: repoInfo.repo, site: SITE, komen: !!KOMEN_API, auth: authMode, coverAi: imagegenOn() ? IMAGE_MODEL : null, rujukan: failRujukan().length }));
 

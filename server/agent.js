@@ -14,6 +14,7 @@ import { DATA_DIR, getDraft, createDraft, updateDraft } from './db.js';
 import { slugify, todayKL, prettyHtml, cleanSumber } from './post.js';
 import { toWebp } from './images.js';
 import { satukanTag } from '../shared/tags.js';
+import { ideaRoutes } from './idea.js';
 
 const NAMA = { claudrok: 'Claudrok', korokgpt: 'korokGPT' };
 
@@ -120,6 +121,9 @@ export function agentRoutes({ knownTags, uploads, site, studioUrl }) {
   app.get('/gaya', async (c) => c.body(await gaya(), 200, { 'Content-Type': 'text/markdown; charset=utf-8' }));
 
   app.get('/tags', async (c) => c.json(await knownTags()));
+
+  // Bank idea: agent boleh simpan, senarai dan kemas kini idea (tak boleh padam)
+  app.route('/idea', ideaRoutes({ uploads, studioUrl, agent: true }));
 
   // Semua yang agent perlu sebelum menulis, dalam satu panggilan JSON (GPT Action lebih suka JSON)
   app.get('/panduan', async (c) => c.json({ saya: saya(c), gaya: await gaya(), tags: await knownTags() }));

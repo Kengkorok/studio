@@ -104,6 +104,71 @@ const TOOLS = [
     annotations: { destructiveHint: false, idempotentHint: true },
     call: ({ id, ...a }) => ['PUT', `/drafts/${encodeURIComponent(id)}`, a],
   },
+  {
+    name: 'simpan_idea',
+    title: 'Simpan idea kandungan',
+    description: 'Simpan idea video/kandungan Safwan ke Bank Idea dalam Studio. Simpan kata-kata Safwan verbatim dalam `nota`; `tajuk` ialah ringkasan pendek. Kalau ada link video rujukan, letak dalam `rujukan_url` (link sama tak akan jadi pendua).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tajuk: { type: 'string', description: 'Tajuk ringkas idea dalam BM (maks 200 aksara)' },
+        nota: { type: 'string', description: 'Idea seperti yang Safwan cakap/tulis, tanpa diubah' },
+        jenis: { type: 'string', enum: ['sendiri', 'rujukan', 'komen', 'feed'] },
+        platform: { type: 'string', enum: ['tiktok', 'youtube', 'dua'] },
+        siri: { type: 'string', description: 'Nama siri kalau idea ni sebahagian siri, contoh "Homelab"' },
+        tag: { type: 'array', items: { type: 'string' } },
+        rujukan_url: { type: 'string', description: 'Link video atau artikel rujukan' },
+        pencipta: { type: 'string', description: 'Pencipta asal video rujukan' },
+        analisa: { type: 'string', description: 'Markdown: hook, struktur, gaya, isi utama, sudut versi BM' },
+      },
+    },
+    annotations: { destructiveHint: false, idempotentHint: false },
+    call: (a) => ['POST', '/idea', { ...a, sumber: 'mcp' }],
+  },
+  {
+    name: 'senarai_idea',
+    title: 'Senarai idea kandungan',
+    description: 'Senarai idea dalam Bank Idea. Lalai: idea aktif (belum terbit atau dibuang). Guna untuk jawab "idea apa aku ada" atau cadang idea untuk minggu ni.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['aktif', 'simpan', 'pilih', 'skrip', 'rakam', 'terbit', 'buang'] },
+        jenis: { type: 'string', enum: ['sendiri', 'rujukan', 'komen', 'feed'] },
+        q: { type: 'string', description: 'Cari dalam tajuk, nota, caption dan analisa' },
+        siri: { type: 'string' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+    call: (a) => ['GET', `/idea?${new URLSearchParams(Object.entries(a).filter(([, v]) => v))}`],
+  },
+  {
+    name: 'baca_idea',
+    title: 'Baca idea',
+    description: 'Baca satu idea penuh (nota, analisa, transkrip, skrip).',
+    inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] },
+    annotations: { readOnlyHint: true },
+    call: (a) => ['GET', `/idea/${Number(a.id)}`],
+  },
+  {
+    name: 'ubah_idea',
+    title: 'Ubah idea',
+    description: 'Kemas kini idea: status (simpan, pilih, skrip, rakam, terbit, buang), skrip, analisa, tajuk dan lain-lain. Hantar medan yang berubah sahaja.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer' },
+        tajuk: { type: 'string' },
+        status: { type: 'string', enum: ['simpan', 'pilih', 'skrip', 'rakam', 'terbit', 'buang'] },
+        siri: { type: 'string' },
+        skrip: { type: 'string', description: 'Skrip video dalam Markdown' },
+        analisa: { type: 'string' },
+        terbit_url: { type: 'string' },
+      },
+      required: ['id'],
+    },
+    annotations: { destructiveHint: false, idempotentHint: true },
+    call: ({ id, ...a }) => ['PUT', `/idea/${Number(id)}`, a],
+  },
 ];
 
 const ARAHAN = `Kau menulis untuk blog Safwan (korokk.com/blog) sebagai **Claudrok**. Setiap post masuk Studio sebagai draf; Safwan semak dan terbit sendiri.
@@ -111,7 +176,9 @@ const ARAHAN = `Kau menulis untuk blog Safwan (korokk.com/blog) sebagai **Claudr
 2. Bila Safwan minta tulis berdasarkan perbualan atau kerja lepas, guna apa yang betul-betul berlaku (dari perbualan, fail atau sumber). Jangan reka pengalaman, angka atau tarikh.
 3. Pilih tag dari senarai panduan dulu, kemudian panggil \`buat_draf\`.
 4. Lapor dalam BM santai: tajuk, tag, cover, amaran, link pratonton dan link studio.
-Draf sahaja. Jangan masukkan email, token, nombor telefon atau maklumat sulit dalam post.`;
+Draf sahaja. Jangan masukkan email, token, nombor telefon atau maklumat sulit dalam post.
+
+**Bank Idea:** bila Safwan kata "simpan idea" atau kongsi idea video, panggil \`simpan_idea\` (nota verbatim, tajuk ringkas BM). Untuk "idea apa aku ada", panggil \`senarai_idea\`. Lapor link Studio idea tu.`;
 
 export function mcpRoutes({ agent, studioUrl }) {
   const app = new Hono();

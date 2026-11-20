@@ -52,6 +52,12 @@ Jalan dalam Docker di server rumah, dibuka melalui Cloudflare Tunnel dan dikunci
   - Ditarik setiap 30 minit. Claude Haiku terjemah tajuk ke BM, ringkaskan dalam 15 patah perkataan, dan tolak item yang tak relevan.
   - "Tapisan" setiap sumber beritahu Claude berita jenis apa yang diambil; "buang" terus tolak item yang ada kata kunci tertentu.
   - Sumber dan kategori diurus dalam Studio (**Feed → Urus sumber**). Item disimpan 14 hari.
+- **Bank idea kandungan:** tab **Idea** simpan idea video supaya tak hilang.
+  - Taip idea terus (tampal link TikTok/YouTube kalau ada rujukan), atau tekan **→ Idea** pada berita dalam Feed.
+  - Dari phone: share video TikTok ke channel Discord `#bank-idea`. Sesi `claude-komen` muat turun, transkrip dan pecahkan video (hook, struktur, gaya, isi, sudut versi BM) dan simpan ke sini.
+  - Status: Simpan → Pilih → Skrip → Rakam → Terbit (atau Buang). Setiap idea ada nota sendiri, analisa, transkrip, skrip dan embed video rujukan. Disimpan automatik.
+  - Link rujukan yang sama tak jadi pendua: nota baru ditambah pada idea sedia ada.
+  - Thumbnail disimpan dalam `data/uploads/idea/` (link CDN TikTok luput).
 - **Laman utama:** tab **Laman** sunting isi korokk.com tanpa kod, dari PC atau phone.
   - Atas & hero, projek Lab (video, gambar atau tiga skrin phone), perenggan peralatan, seksyen kad, milestone, sosial, footer dan SEO.
   - Seksyen kad boleh ditambah dan disusun (contoh Kerjaya, Pembelajaran & Kemahiran). Visual kad: gambar, nombor besar, terminal, papan tile atau tiada. Kad boleh dipindah antara seksyen.
@@ -131,6 +137,10 @@ Agent AI hantar draf ke `/api/agent/*` dengan header `Authorization: Bearer <tok
 | `POST /api/agent/drafts` | Buat draf baru |
 | `GET /api/agent/drafts/:id` | Baca draf sendiri |
 | `PUT /api/agent/drafts/:id` | Ubah draf sendiri (sebelum terbit) |
+| `GET /api/agent/idea` | Senarai idea aktif (`?status=`, `?jenis=`, `?q=`, `?siri=`) |
+| `GET /api/agent/idea/:id` | Baca satu idea penuh |
+| `POST /api/agent/idea` | Simpan idea (`tajuk`, `nota`, `jenis`, `rujukan_url`, `pencipta`, `caption`, `stat`, `transkrip`, `analisa`, `thumb_base64`...). Link sama: idea lama dikemas kini, `pendua: true` |
+| `PUT /api/agent/idea/:id` | Ubah idea (status, skrip, analisa...). Agent tak boleh padam idea |
 
 Contoh badan `POST /api/agent/drafts`:
 
@@ -162,7 +172,7 @@ Contoh badan `POST /api/agent/drafts`:
 
 **Claudrok** ada dua jalan:
 - **Claude Code** di mesin homelab: skill `claudrok` panggil `127.0.0.1:8460` terus.
-- **Connector MCP claude.ai** (chat, Cowork, phone): tambah connector `https://studio.korokk.com/mcp`. Alat: `panduan`, `buat_draf`, `baca_draf` dan `ubah_draf`. Auth guna OAuth 2.1 + PKCE dan hanya terima callback rasmi claude.ai. Halaman **Benarkan** (`/oauth/authorize`) kekal di belakang Cloudflare Access, jadi hanya kau boleh sambung connector baru. Laluan `/mcp`, `/oauth/token`, `/oauth/register` dan `/.well-known/*` perlu dibuka (Bypass) di Cloudflare Access.
+- **Connector MCP claude.ai** (chat, Cowork, phone): tambah connector `https://studio.korokk.com/mcp`. Alat: `panduan`, `buat_draf`, `baca_draf`, `ubah_draf`, dan untuk bank idea `simpan_idea`, `senarai_idea`, `baca_idea`, `ubah_idea`. Auth guna OAuth 2.1 + PKCE dan hanya terima callback rasmi claude.ai. Halaman **Benarkan** (`/oauth/authorize`) kekal di belakang Cloudflare Access, jadi hanya kau boleh sambung connector baru. Laluan `/mcp`, `/oauth/token`, `/oauth/register` dan `/.well-known/*` perlu dibuka (Bypass) di Cloudflare Access.
 
 **korokGPT** ialah Custom GPT dengan Action ke `https://studio.korokk.com/api/agent`. Skema dan arahannya ada dalam [`agent/korokgpt/`](agent/korokgpt/). Laluan `/api/agent` perlu dibuka (Bypass) di Cloudflare Access; laluan Studio lain kekal dikunci.
 
@@ -185,7 +195,7 @@ Kalau slug atau tarikh post lama ditukar, fail lama dibuang dalam commit yang sa
 
 ## Backup
 
-Semua draf, gambar belum terbit, feed dan token connector ada dalam folder `data/` (`studio.db` dan `uploads/`). Lepas terbit, fail dalam `uploads/<id>/` yang tak dipakai lagi (contohnya gambar AI yang dijana semula atau cover lama) dibuang sendiri. Fail yang kurang 10 minit dibiar dulu, kalau-kalau job AI masih berjalan.
+Semua draf, gambar belum terbit, feed, bank idea dan token connector ada dalam folder `data/` (`studio.db` dan `uploads/`). Lepas terbit, fail dalam `uploads/<id>/` yang tak dipakai lagi (contohnya gambar AI yang dijana semula atau cover lama) dibuang sendiri. Fail yang kurang 10 minit dibiar dulu, kalau-kalau job AI masih berjalan.
 
 [`backup-hdd.sh`](backup-hdd.sh) backup folder tu ke HDD setiap hari (cron 03:30) dan simpan 14 salinan terakhir. `studio.db` guna mod WAL, jadi skrip ambil snapshot melalui API backup SQLite dan semak `integrity_check`, bukan `cp` biasa. Log ditulis ke `backup-hdd.log` (tak di-commit).
 

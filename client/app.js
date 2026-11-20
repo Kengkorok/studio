@@ -6,6 +6,7 @@ import Youtube from '@tiptap/extension-youtube';
 import BubbleMenu from '@tiptap/extension-bubble-menu';
 import { Placeholder } from '@tiptap/extensions';
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
+import { Marked } from 'marked';
 import { TAG_MAX, tagSlug, tagMirip } from '../shared/tags.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -285,7 +286,7 @@ let cleanup = null;
 async function route() {
   if (cleanup) { await cleanup(); cleanup = null; }
   const hash = location.hash.slice(1) || '/';
-  const nav = hash.startsWith('/komen') ? 'komen' : hash.startsWith('/statistik') ? 'statistik' : hash.startsWith('/feed') ? 'feed' : hash.startsWith('/laman') ? 'laman' : 'tulisan';
+  const nav = hash.startsWith('/komen') ? 'komen' : hash.startsWith('/statistik') ? 'statistik' : hash.startsWith('/feed') ? 'feed' : hash.startsWith('/laman') ? 'laman' : hash.startsWith('/idea') ? 'idea' : 'tulisan';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-on', a.dataset.nav === nav));
   document.querySelector('.top__nav .is-on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const m = hash.match(/^\/tulis\/([0-9a-f-]{36})$/);
@@ -296,6 +297,8 @@ async function route() {
     else if (hash === '/feed/urus') await urusFeedView();
     else if (nav === 'feed') await feedView();
     else if (nav === 'laman') await lamanView();
+    else if (/^\/idea\/\d+$/.test(hash)) await ideaDetail(hash.split('/')[2]);
+    else if (nav === 'idea') await ideaView();
     else await listView();
   } catch (e) {
     view.innerHTML = `<section class="page"><p class="empty">${esc(e.message)}</p></section>`;
@@ -1176,11 +1179,20 @@ async function feedView(kat = bacaKat()) {
         <li class="feed__item">
           <a class="feed__title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.tajuk_asal)}">${esc(i.tajuk)}<span class="feed__ext" aria-hidden="true"> ↗</span></a>
           ${i.ringkasan ? `<p class="feed__sum">${esc(i.ringkasan)}</p>` : ''}
-          <p class="feed__meta mono">${esc(i.sumber)}${kat ? '' : ` · ${esc(i.kategori)}`} · <time datetime="${esc(i.terbit_at)}">${lalu(i.terbit_at)}</time></p>
+          <p class="feed__meta mono">${esc(i.sumber)}${kat ? '' : ` · ${esc(i.kategori)}`} · <time datetime="${esc(i.terbit_at)}">${lalu(i.terbit_at)}</time> · <button class="feed__idea mono" type="button" data-idea="${f.item.indexOf(i)}">→ Idea</button></p>
         </li>`).join('')}</ol>`
         : `<p class="empty">${f.jalan || f.menunggu ? 'Berita sedang ditarik dan diterjemah. Tunggu sekejap...' : 'Tiada berita lagi untuk kategori ini.'}</p>`}
     </section>`;
   view.querySelectorAll('[data-kat]').forEach((b) => b.addEventListener('click', () => { simpanKat(b.dataset.kat); feedView(b.dataset.kat); }));
+  view.querySelectorAll('[data-idea]').forEach((b) => b.addEventListener('click', async () => {
+    const i = f.item[Number(b.dataset.idea)];
+    try {
+      const d = await api('/api/idea', { method: 'POST', body: { tajuk: i.tajuk, nota: i.ringkasan || '', rujukan_url: i.url, jenis: 'feed', sumber: 'feed' } });
+      b.textContent = '✓ Dalam bank';
+      b.disabled = true;
+      toast(d.pendua ? 'Berita ni dah ada dalam bank idea.' : `Disimpan ke bank idea. <a href="#/idea/${d.id}">Buka</a>`, 'ok');
+    } catch (e) { toast(esc(e.message), 'err'); }
+  }));
   $('#feed-muat').addEventListener('click', async () => {
     await api('/api/feed/muat', { method: 'POST' }).catch((e) => toast(esc(e.message), 'err'));
     feedView(kat);
@@ -1190,6 +1202,158 @@ async function feedView(kat = bacaKat()) {
     feedTimer = setTimeout(() => { if (location.hash === '#/feed') feedView(kat).catch(() => {}); }, 8000);
     cleanup = () => clearTimeout(feedTimer);
   }
+}
+
+// ---------- Bank idea ----------
+
+const STATUS_IDEA = [['simpan', 'Simpan'], ['pilih', 'Pilih'], ['skrip', 'Skrip'], ['rakam', 'Rakam'], ['terbit', 'Terbit'], ['buang', 'Buang']];
+const JENIS_IDEA = { sendiri: 'Sendiri', rujukan: 'Rujukan', komen: 'Komen', feed: 'Feed' };
+const SUMBER_IDEA = { studio: 'Studio', discord: 'Discord', mcp: 'claude.ai', komen: 'Semak komen', feed: 'Feed' };
+const namaStatus = (s) => STATUS_IDEA.find(([v]) => v === s)?.[1] || s;
+const simpanTapis = (v) => { try { localStorage.setItem('studio-idea-status', v); } catch {} };
+const bacaTapis = () => { try { return localStorage.getItem('studio-idea-status') ?? 'aktif'; } catch { return 'aktif'; } };
+
+// Markdown analisa/skrip: HTML mentah dipaparkan sebagai teks, link hanya http(s)
+const mdIdea = new Marked({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    html: ({ text }) => esc(text),
+    image: ({ text }) => esc(text),
+    link(t) {
+      const href = /^https?:\/\//i.test(t.href) ? t.href : '#';
+      return `<a href="${esc(href)}" target="_blank" rel="noopener">${this.parser.parseInline(t.tokens)}</a>`;
+    },
+  },
+});
+const md = (s) => mdIdea.parse(String(s || ''));
+
+async function ideaView(status = bacaTapis(), q = '') {
+  if (!view.querySelector('.idea-page')) view.innerHTML = '<section class="page"><h1 class="page__title">Idea</h1><p class="empty mono">Memuat...</p></section>';
+  const qs = new URLSearchParams();
+  if (status && status !== 'semua') qs.set('status', status);
+  if (q) qs.set('q', q);
+  const { idea, kira } = await api(`/api/idea?${qs}`);
+  const aktif = ['simpan', 'pilih', 'skrip', 'rakam'].reduce((n, s) => n + (kira[s] || 0), 0);
+  const semua = Object.values(kira).reduce((n, v) => n + v, 0);
+  const chip = (v, l, n) => `<button type="button" role="tab" class="chip" data-st="${v}" aria-selected="${status === v}">${l} <span class="chip__n">${nombor(n)}</span></button>`;
+  view.innerHTML = `
+    <section class="page idea-page">
+      <div class="page__head">
+        <h1 class="page__title">Idea</h1>
+        <input class="input idea__cari" id="idea-cari" type="search" placeholder="Cari idea..." value="${esc(q)}" aria-label="Cari idea">
+      </div>
+      <form class="idea__pantas" id="idea-pantas" autocomplete="off">
+        <textarea class="input" id="idea-nota" rows="2" placeholder="Idea baru? Taip je, tekan Simpan. Tampal link TikTok/YouTube kalau ada rujukan." aria-label="Idea baru"></textarea>
+        <button class="btn btn--ink" type="submit">Simpan</button>
+      </form>
+      <p class="hint">Dari phone: share video TikTok ke Discord <span class="mono">#bank-idea</span>, Claude analisa dan simpan sini.</p>
+      <div class="chips" role="tablist" aria-label="Status">
+        ${chip('aktif', 'Aktif', aktif)}
+        ${STATUS_IDEA.map(([v, l]) => chip(v, l, kira[v] || 0)).join('')}
+        ${chip('semua', 'Semua', semua)}
+      </div>
+      ${idea.length ? `<ol class="idea">${idea.map((d) => `
+        <li><a class="idea__item" href="#/idea/${d.id}">
+          ${d.thumb ? `<img class="idea__thumb" src="${esc(d.thumb)}" alt="" loading="lazy">` : `<span class="idea__thumb idea__thumb--kosong mono" aria-hidden="true">${esc((JENIS_IDEA[d.jenis] || '?')[0])}</span>`}
+          <span class="idea__main">
+            <span class="idea__title">${esc(d.tajuk || 'Tanpa tajuk')}</span>
+            ${d.nota && d.nota !== d.tajuk ? `<span class="idea__nota">${esc(d.nota.slice(0, 160))}</span>` : ''}
+            <span class="idea__meta mono"><span class="pill pill--${d.jenis}">${JENIS_IDEA[d.jenis] || esc(d.jenis)}</span> <span class="pill">${esc(namaStatus(d.status))}</span>${d.siri ? ` <span class="pill">${esc(d.siri)}</span>` : ''}${d.pencipta ? ` · ${esc(d.pencipta)}` : ''}${d.ada_analisa ? ' · ✦ analisa' : ''} · ${lalu(d.ubah_at)}</span>
+          </span>
+        </a></li>`).join('')}</ol>`
+        : `<p class="empty">${q ? 'Tiada idea yang padan.' : 'Tiada idea dalam senarai ni lagi.'}</p>`}
+    </section>`;
+
+  view.querySelectorAll('[data-st]').forEach((b) => b.addEventListener('click', () => { simpanTapis(b.dataset.st); ideaView(b.dataset.st, $('#idea-cari').value.trim()); }));
+  let t;
+  $('#idea-cari').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => ideaView(status, e.target.value.trim()).then(() => { const i = $('#idea-cari'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }), 300); });
+  const nota = $('#idea-nota');
+  nota.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('#idea-pantas').requestSubmit(); });
+  $('#idea-pantas').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const teks = nota.value.trim();
+    if (!teks) return;
+    // Link pertama dalam teks jadi rujukan; selebihnya nota
+    const link = /https?:\/\/\S+/.exec(teks)?.[0];
+    const sisa = link ? teks.replace(link, '').trim() : teks;
+    try {
+      const d = await api('/api/idea', { method: 'POST', body: { nota: teks, tajuk: sisa.split('\n')[0].slice(0, 120) || undefined, rujukan_url: link, sumber: 'studio' } });
+      toast(d.pendua ? 'Link tu dah ada dalam bank. Nota ditambah.' : 'Idea disimpan.', 'ok');
+      nota.value = '';
+      ideaView(status, q);
+    } catch (err) { toast(esc(err.message), 'err'); }
+  });
+}
+
+async function ideaDetail(id) {
+  const d = await api(`/api/idea/${id}`);
+  const tt = /^tiktok:(\d+)$/.exec(d.rujukan_kunci || '')?.[1];
+  const yt = /^youtube:([\w-]+)$/.exec(d.rujukan_kunci || '')?.[1];
+  const stat = Object.entries(d.stat || {}).filter(([, v]) => v).map(([k, v]) => `${esc(k)} ${nombor(v)}`).join(' · ');
+  view.innerHTML = `
+    <section class="page idea-det">
+      <a class="back mono" href="#/idea">← Idea</a>
+      <div class="idea-det__grid">
+        <div class="idea-det__main">
+          <textarea class="ed__title" id="i-tajuk" rows="1" placeholder="Tajuk idea">${esc(d.tajuk)}</textarea>
+          <p class="idea__meta mono"><span class="pill pill--${d.jenis}">${JENIS_IDEA[d.jenis] || esc(d.jenis)}</span> dari ${esc(SUMBER_IDEA[d.sumber] || d.sumber)} · dibuat ${lalu(d.dibuat_at)}${d.pencipta ? ` · ${esc(d.pencipta)}` : ''}${stat ? ` · ${stat}` : ''}</p>
+          <label class="field"><span class="mono">Nota aku</span><textarea class="input" id="i-nota" rows="4" placeholder="Apa yang terlintas...">${esc(d.nota)}</textarea></label>
+          ${d.analisa ? `<h2 class="label mono">Analisa</h2><div class="prose idea-det__md">${md(d.analisa)}</div>` : ''}
+          <h2 class="label mono">Skrip</h2>
+          <textarea class="input mono idea-det__skrip" id="i-skrip" rows="10" placeholder="Hook, isi, penutup. Markdown boleh.">${esc(d.skrip)}</textarea>
+          ${d.caption ? `<details class="idea-det__lipat"><summary class="mono">Caption asal</summary><p>${esc(d.caption)}</p></details>` : ''}
+          ${d.transkrip ? `<details class="idea-det__lipat"><summary class="mono">Transkrip</summary><pre class="mono">${esc(d.transkrip)}</pre></details>` : ''}
+        </div>
+        <aside class="idea-det__side">
+          <label class="field"><span class="mono">Status</span><select class="input" id="i-status">${STATUS_IDEA.map(([v, l]) => `<option value="${v}" ${d.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="field"><span class="mono">Platform</span><select class="input" id="i-platform">${[['', '-'], ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['dua', 'Dua-dua']].map(([v, l]) => `<option value="${v}" ${d.platform === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="field"><span class="mono">Siri</span><input class="input" id="i-siri" value="${esc(d.siri)}" placeholder="Contoh: Homelab"></label>
+          <label class="field"><span class="mono">Link rujukan</span><input class="input" id="i-url" value="${esc(d.rujukan_url)}" placeholder="https://"></label>
+          ${d.rujukan_url ? `<a class="btn btn--sm btn--ghost" href="${esc(d.rujukan_url)}" target="_blank" rel="noopener">Buka asal ↗</a>` : ''}
+          ${tt ? `<div class="idea-det__embed idea-det__embed--tt"><iframe src="${esc(tiktokPlayer(tt))}" title="Video TikTok rujukan" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>`
+            : yt ? `<div class="idea-det__embed"><iframe src="https://www.youtube-nocookie.com/embed/${esc(yt)}" title="Video YouTube rujukan" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>`
+            : d.thumb ? `<img class="idea-det__thumb" src="${esc(d.thumb)}" alt="">` : ''}
+          <label class="field"><span class="mono">Link video dah terbit</span><input class="input" id="i-terbit" value="${esc(d.terbit_url)}" placeholder="https://"></label>
+          <p class="mono muted idea-det__simpan" id="i-simpan" aria-live="polite"></p>
+          <button class="btn btn--sm btn--ghost btn--danger-text" id="i-padam" type="button">Padam idea</button>
+        </aside>
+      </div>
+    </section>`;
+
+  const tajuk = $('#i-tajuk');
+  const besar = () => { tajuk.style.height = 'auto'; tajuk.style.height = `${tajuk.scrollHeight}px`; };
+  besar();
+  tajuk.addEventListener('input', besar);
+  tajuk.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+
+  // Simpan automatik: kumpul perubahan dan hantar selepas berhenti menaip
+  const MEDAN = { 'i-tajuk': 'tajuk', 'i-nota': 'nota', 'i-skrip': 'skrip', 'i-status': 'status', 'i-platform': 'platform', 'i-siri': 'siri', 'i-url': 'rujukan_url', 'i-terbit': 'terbit_url' };
+  let tunggu = {};
+  let timer;
+  const label = $('#i-simpan');
+  const hantar = async () => {
+    clearTimeout(timer);
+    const body = tunggu;
+    tunggu = {};
+    if (!Object.keys(body).length) return;
+    label.textContent = 'Menyimpan...';
+    try { await api(`/api/idea/${id}`, { method: 'PUT', body }); label.textContent = `Disimpan ${jam(new Date().toISOString())}`; } catch (e) { label.textContent = ''; toast(esc(e.message), 'err'); }
+  };
+  for (const [elId, k] of Object.entries(MEDAN)) {
+    const el = $(`#${elId}`);
+    const ubah = () => { tunggu[k] = el.value; clearTimeout(timer); timer = setTimeout(hantar, el.tagName === 'SELECT' ? 0 : 900); };
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', ubah);
+  }
+  // Link ditukar: muat semula supaya embed ikut link baru
+  $('#i-url').addEventListener('change', async () => { await hantar(); ideaDetail(id).catch(() => {}); });
+  cleanup = hantar;
+
+  $('#i-padam').addEventListener('click', async () => {
+    if (!(await ask({ title: 'Padam idea ni?', text: 'Tak boleh dibatalkan. Kalau sekadar tak nak buat, tukar status ke "Buang".', ok: 'Padam', danger: true }))) return;
+    tunggu = {};
+    try { await api(`/api/idea/${id}`, { method: 'DELETE' }); toast('Idea dipadam.', 'ok'); location.hash = '/idea'; } catch (e) { toast(esc(e.message), 'err'); }
+  });
 }
 
 async function urusFeedView() {

@@ -6,7 +6,8 @@
   "scripts": {
     "build": "esbuild client/app.js --bundle --minify --format=esm --target=es2022 --outfile=public/app.js && cp client/index.html client/styles.css public/",
     "start": "node server/index.js",
-    "dev": "npm run build && ALLOW_NO_AUTH=1 node --watch server/index.js"
+    "dev": "npm run build && ALLOW_NO_AUTH=1 node --watch server/index.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=22.13"

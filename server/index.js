@@ -11,7 +11,7 @@ import { join, dirname } from 'node:path';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 
 import { DATA_DIR, listDrafts, getDraft, getDraftByPath, createDraft, updateDraft, deleteDraft } from './db.js';
-import { listPosts, readFile as readRepoFile, commit, repoInfo, discussionComments } from './github.js';
+import { listPosts, listFiles, readFile as readRepoFile, commit, repoInfo, discussionComments } from './github.js';
 import { fromFile, toFile, postPath, postUrl, parsePath, slugify, todayKL, prettyHtml, AUTHORS, cleanSumber } from './post.js';
 import { toWebp, toCoverWebp, toNisbahWebp, ogCard, toThumbWebp, saizImej } from './images.js';
 import { IMAGE_MODEL, NISBAH, imagegenOn, promptDari, janaGambar, failRujukan } from './imagegen.js';
@@ -207,6 +207,27 @@ app.delete('/api/drafts/:id', async (c) => {
   deleteDraft(id);
   await rm(join(UPLOADS, id), { recursive: true, force: true });
   return c.json({ ok: true });
+});
+
+// Padam post yang dah terbit: buang fail post dan folder gambarnya dari repo, serta draf dalam Studio.
+// Satu commit, jadi masih boleh dipulihkan dari sejarah git kalau tersilap.
+app.delete('/api/posts', async (c) => {
+  const { path } = await c.req.json().catch(() => ({}));
+  const info = parsePath(path || '');
+  if (!info || !/^[a-z0-9-]+$/.test(info.slug)) return c.json({ ralat: 'Path post tak sah' }, 400);
+  if (!(await listPosts()).some((f) => f.path === path)) return c.json({ ralat: 'Post tu tiada dalam repo.' }, 404);
+
+  const dir = `assets/blog/${info.date.slice(0, 4)}/${info.slug}`;
+  const draft = getDraftByPath(path);
+  const title = draft?.title || info.slug;
+  const sha = await commit({ message: `padam: ${title}\n\nDari Studio`, deletes: [path, ...(await listFiles(dir))] });
+
+  await rm(join(ASSETS, 'blog', info.date.slice(0, 4), info.slug), { recursive: true, force: true });
+  if (draft) {
+    deleteDraft(draft.id);
+    await rm(join(UPLOADS, draft.id), { recursive: true, force: true });
+  }
+  return c.json({ ok: true, commit: sha });
 });
 
 // ---------- Gambar ----------
@@ -484,6 +505,12 @@ app.post('/api/drafts/:id/unpublish', async (c) => {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+// Pratonton post papar HTML draf (mungkin dari agen) pada domain Studio: tiada skrip langsung dibenarkan
+const PRATONTON_CSP = {
+  'Content-Security-Policy': "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+  'Cache-Control': 'no-store',
+};
+
 app.get('/preview/:id', (c) => {
   const d = getDraft(c.req.param('id'));
   if (!d) return c.notFound();
@@ -512,7 +539,7 @@ app.get('/preview/:id', (c) => {
   <div class="prose">${buangPending(d.body)}</div>
   ${d.sumber.length ? `<aside class="post__sumber"><span class="mono muted">Sumber</span>${d.sumber.map((s) => `<a href="${esc(s.url)}" rel="noopener">${esc(s.title || s.url)} ↗</a>`).join('')}</aside>` : ''}
 </article></main>
-</body></html>`);
+</body></html>`, 200, PRATONTON_CSP);
 });
 
 // ---------- Komen (melalui Worker admin API) ----------

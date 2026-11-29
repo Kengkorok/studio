@@ -78,12 +78,24 @@ async function ogImage(pageUrl) {
 
 // ---------- Bersihkan HTML dari agent ----------
 // Draf tetap disemak sebelum terbit, tapi skrip dan pengendali event dibuang awal-awal.
-function sanitize(html) {
+export function sanitize(html) {
   return String(html)
     .replace(/<(script|style|iframe|object|embed|form|textarea|select|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, '')
     .replace(/<\/?(script|style|iframe|object|embed|form|input|button|textarea|select|link|meta|base|noscript|template)\b[^>]*>/gi, '')
     .replace(/\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(["'])\s*(javascript|data|vbscript):[^"']*\2/gi, '$1="#"');
+    .replace(/\s(href|src|xlink:href|action|formaction|poster)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m, attr, nilai) =>
+      skimBahaya(nilai.replace(/^["']|["']$/g, '')) ? ` ${attr}="#"` : m);
+}
+
+// Nyahkod entiti dan buang ruang/kawalan sebelum semak skema, supaya `java&#115;cript:` atau `java\tscript:` tak terlepas
+function skimBahaya(url) {
+  const nyah = url
+    .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&(colon|tab|newline);/gi, (_, n) => ({ colon: ':', tab: '\t', newline: '\n' })[n.toLowerCase()])
+    .replace(/[\u0000-\u0020\u007f-\u009f]+/g, '')
+    .toLowerCase();
+  return /^(javascript|vbscript|data):/.test(nyah) && !/^data:image\/(png|jpe?g|gif|webp);/.test(nyah);
 }
 
 const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);

@@ -11,7 +11,8 @@ import { readFile as readRepoFile, commit } from './github.js';
 import { slugify } from './post.js';
 
 const FAIL = '_data/laman.yml';
-const TEMPLAT = { index: 'index.html', 'laman/projek.html': '_includes/laman/projek.html', 'laman/kad.html': '_includes/laman/kad.html', 'laman/ikon.html': '_includes/laman/ikon.html' };
+// Include dalam templat dicari sendiri (termasuk include bersarang), jadi fail baru dalam _includes/ tak perlu didaftar di sini
+const INCLUDE_RE = /\{%-?\s*include\s+([\w./-]+\.html)/g;
 export const PILIHAN = {
   warna_lab: ['mint', 'lilac', 'sky', 'butter', 'rose'],
   warna_kad: ['green', 'cream', 'ink', 'sky'],
@@ -144,8 +145,15 @@ async function tarikDariRepo() {
 let cacheTemplat = { t: 0, fail: null };
 async function templat() {
   if (cacheTemplat.fail && Date.now() - cacheTemplat.t < 60_000) return cacheTemplat.fail;
-  const pasang = await Promise.all(Object.entries(TEMPLAT).map(async ([k, p]) => [k, (await readRepoFile(p)).text]));
-  cacheTemplat = { t: Date.now(), fail: Object.fromEntries(pasang) };
+  const fail = { index: (await readRepoFile('index.html')).text };
+  let baru = [fail.index];
+  while (baru.length) {
+    const nama = [...new Set(baru.flatMap((t) => [...t.matchAll(INCLUDE_RE)].map((m) => m[1])))].filter((n) => !(n in fail) && !n.includes('..'));
+    const isi = await Promise.all(nama.map((n) => readRepoFile(`_includes/${n}`).then((f) => f.text)));
+    nama.forEach((n, i) => { fail[n] = isi[i]; });
+    baru = isi;
+  }
+  cacheTemplat = { t: Date.now(), fail };
   return cacheTemplat.fail;
 }
 
@@ -175,9 +183,11 @@ export function lamanRoutes({ uploadId, uploads, site }) {
     const fail = await templat();
     const engine = new Liquid({ jekyllInclude: true, templates: fail });
     engine.registerFilter('jsonify', (v) => JSON.stringify(v));
+    engine.registerFilter('relative_url', (v) => v); // <base href> laman sudah menunjuk ke korokk.com
+    engine.registerFilter('absolute_url', (v) => new URL(v, `${site}/`).href);
     const index = fail.index.replace(/^---\n[\s\S]*?\n---\n/, '');
     // site.posts kosong: seksyen "Tulisan terkini" diambil dari laman live (perlukan data post penuh Jekyll)
-    let html = await engine.parseAndRender(index, { site: { data: { laman: JSON.parse(row.data) }, posts: [] } });
+    let html = await engine.parseAndRender(index, { site: { data: { laman: JSON.parse(row.data) }, posts: [], time: new Date() } });
     const live = await fetch(`${site}/`).then((res) => (res.ok ? res.text() : '')).catch(() => '');
     const tulisan = /<!-- Tulisan terkini[\s\S]*?<\/section>/.exec(live)?.[0] || '';
     const host = c.req.header('host');

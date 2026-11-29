@@ -1,10 +1,9 @@
 // Cover AI: jana gambar melalui Image API OpenRouter
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DATA_DIR } from './db.js';
+import { DATA_DIR, STUDIO_URL } from './config.js';
 
 export const IMAGE_MODEL = process.env.OPENROUTER_IMAGE_MODEL || 'meta/muse-image';
-const STUDIO_URL = (process.env.STUDIO_URL || 'https://studio.korokk.com').replace(/\/$/, '');
 const GAYA = process.env.OPENROUTER_IMAGE_STYLE
   || 'Editorial blog cover illustration, clean composition, main subject centered, warm muted palette, no text, no letters, no watermark, no logos.';
 

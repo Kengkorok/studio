@@ -5,7 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { lajur, encodeMedan, decodeMedan } from './fields.js';
 
-export const DATA_DIR = process.env.DATA_DIR || join(process.cwd(), 'data');
+import { DATA_DIR } from './config.js';
+
+export { DATA_DIR };
 mkdirSync(join(DATA_DIR, 'uploads'), { recursive: true });
 
 export const db = new DatabaseSync(join(DATA_DIR, 'studio.db'));
@@ -93,6 +95,11 @@ export function updateDraft(id, fields) {
   const keys = Object.keys(row);
   db.prepare(`UPDATE drafts SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => row[k]), id);
   return getDraft(id);
+}
+
+// Draf lain yang dah terbit dan dipin (untuk dinyahpin bila satu post baru dipin)
+export function draftDipin(kecuali) {
+  return db.prepare('SELECT id, path FROM drafts WHERE pin = 1 AND path IS NOT NULL AND id != ?').all(kecuali);
 }
 
 export function deleteDraft(id) {

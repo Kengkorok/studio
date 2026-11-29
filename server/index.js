@@ -3,18 +3,20 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { bodyLimit } from 'hono/body-limit';
-import { mkdir, readFile, writeFile, rm, stat, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 
-import { DATA_DIR, listDrafts, getDraft, getDraftByPath, createDraft, updateDraft, deleteDraft } from './db.js';
+import { listDrafts, getDraft, getDraftByPath, createDraft, updateDraft, deleteDraft } from './db.js';
 import { listPosts, listFiles, readFile as readRepoFile, commit, repoInfo, discussionComments } from './github.js';
-import { fromFile, toFile, postPath, postUrl, parsePath, slugify, todayKL, prettyHtml } from './post.js';
+import { fromFile, parsePath, slugify, todayKL, prettyHtml } from './post.js';
 import { dariEditor } from './fields.js';
-import { toWebp, toCoverWebp, toNisbahWebp, ogCard, toThumbWebp, saizImej } from './images.js';
+import { UPLOADS, ASSETS, SITE, STUDIO_URL } from './config.js';
+import { terbit, RalatTerbit, tarikh, buangPending, assetDir } from './publish.js';
+import { toWebp, toCoverWebp, toNisbahWebp, ogCard, saizImej } from './images.js';
 import { IMAGE_MODEL, NISBAH, imagegenOn, promptDari, janaGambar, failRujukan } from './imagegen.js';
 import { toMp4 } from './video.js';
 import { requireAccess, authMode } from './access.js';
@@ -24,15 +26,9 @@ import { feedRoutes, mulaFeed } from './feed.js';
 import { lamanRoutes } from './laman.js';
 import { ideaRoutes } from './idea.js';
 
-const SITE = (process.env.SITE_URL || 'https://korokk.com').replace(/\/$/, '');
-const STUDIO_URL = (process.env.STUDIO_URL || 'https://studio.korokk.com').replace(/\/$/, '');
 const KOMEN_API = (process.env.KOMEN_API || '').replace(/\/$/, '');
 const PORT = Number(process.env.PORT || 8460);
 const HOST = process.env.HOST || '127.0.0.1';
-const UPLOADS = join(DATA_DIR, 'uploads');
-const ASSETS = join(DATA_DIR, 'assets'); // salinan gambar yang dah diterbit, sementara Pages build
-const BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
-const tarikh = (iso) => { const [y, m, d] = iso.split('-'); return `${d} ${BULAN[Number(m) - 1]} ${y}`; };
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[0-9a-f-]{36}$/;
 const FILE_RE = /^[a-z0-9][a-z0-9._-]{0,120}$/;
@@ -40,9 +36,6 @@ const FILE_RE = /^[a-z0-9][a-z0-9._-]{0,120}$/;
 const LAMAN_ID = '00000000-0000-4000-8000-00000001a3a0';
 const adaDraf = (id) => ID_RE.test(id) && (id === LAMAN_ID || !!getDraft(id));
 const TYPES = { webp: 'image/webp', png: 'image/png', mp4: 'video/mp4' };
-const hasMedia = (html) => /<(img|video|iframe)\b/.test(html);
-// Kotak sementara gambar AI yang belum siap: jangan terbit atau papar dalam pratonton
-const buangPending = (html) => html.replace(/<div data-ai-pending="[^"]*"[^>]*><\/div>/g, '');
 
 // Hantar fail dengan sokongan Range (Safari tak main video tanpanya)
 async function sendFile(c, file, headers = {}) {
@@ -214,7 +207,7 @@ app.delete('/api/posts', async (c) => {
   if (!info || !/^[a-z0-9-]+$/.test(info.slug)) return c.json({ ralat: 'Path post tak sah' }, 400);
   if (!(await listPosts()).some((f) => f.path === path)) return c.json({ ralat: 'Post tu tiada dalam repo.' }, 404);
 
-  const dir = `assets/blog/${info.date.slice(0, 4)}/${info.slug}`;
+  const dir = assetDir(info);
   const draft = getDraftByPath(path);
   const title = draft?.title || info.slug;
   const sha = await commit({ message: `padam: ${title}\n\nDari Studio`, deletes: [path, ...(await listFiles(dir))] });
@@ -393,108 +386,13 @@ app.get('/api/drafts/:id/og.png', async (c) => {
 // ---------- Terbit ----------
 
 app.post('/api/drafts/:id/publish', async (c) => {
-  const d = getDraft(c.req.param('id'));
-  if (!d) return c.json({ ralat: 'Draf tiada' }, 404);
-  if (!d.title.trim()) return c.json({ ralat: 'Isi tajuk dulu.' }, 400);
-  if (!d.slug) return c.json({ ralat: 'Slug kosong.' }, 400);
-  if (!DATE_RE.test(d.date)) return c.json({ ralat: 'Tarikh tak sah.' }, 400);
-  if (!d.body.replace(/<[^>]+>/g, '').trim() && !hasMedia(d.body)) return c.json({ ralat: 'Isi post masih kosong.' }, 400);
-
-  const newPath = postPath(d);
-  if (newPath !== d.path) {
-    const clash = (await listPosts()).find((f) => parsePath(f.path)?.slug === d.slug && f.path !== d.path);
-    if (clash) return c.json({ ralat: `Slug "${d.slug}" dah digunakan oleh ${clash.path}.` }, 409);
+  try {
+    return c.json({ ok: true, ...(await terbit(c.req.param('id'))) });
+  } catch (e) {
+    if (e instanceof RalatTerbit) return c.json({ ralat: e.message }, e.status);
+    throw e;
   }
-
-  const dir = `assets/blog/${d.date.slice(0, 4)}/${d.slug}`;
-  const files = [];
-  const seen = new Set();
-  const rewrite = async (s) => {
-    const re = new RegExp(`/uploads/${d.id}/([a-z0-9][a-z0-9._-]*\\.(?:webp|mp4))`, 'g');
-    for (const [, name] of s.matchAll(re)) {
-      if (seen.has(name)) continue;
-      seen.add(name);
-      files.push({ path: `${dir}/${name}`, content: await readFile(join(UPLOADS, d.id, name)) });
-    }
-    return s.replace(re, `/${dir}/$1`);
-  };
-
-  const body = prettyHtml(await rewrite(buangPending(d.body))).replace(/(\n?<p><\/p>)+$/, '');
-  let image = await rewrite(d.image || '');
-  let cover = d.cover;
-  let og_auto = d.og_auto;
-  if (!image || og_auto) {
-    files.push({ path: `${dir}/og.png`, content: await ogCard({ title: d.title, date: tarikh(d.date), tags: d.tags }) });
-    image = `/${dir}/og.png`;
-    cover = false;
-    og_auto = true;
-  }
-
-  // Baca gambar yang akan diterbit: dari fail commit ni, salinan tempatan, atau laman (post lama)
-  const bacaAset = async (url) => {
-    if (!url.startsWith('/assets/')) return null;
-    const f = files.find((x) => `/${x.path}` === url);
-    if (f) return f.content;
-    try { return await readFile(join(ASSETS, url.slice('/assets/'.length))); } catch {}
-    try {
-      const r = await fetch(`${SITE}${url}`);
-      return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
-    } catch { return null; }
-  };
-
-  // Thumbnail 480px untuk senarai blog; nama ikut hash supaya cache pelayar tak tunjuk yang lama
-  let thumb = '';
-  const sumberThumb = image && (await bacaAset(image));
-  if (sumberThumb) {
-    const t = await toThumbWebp(sumberThumb);
-    const name = `thumb-${createHash('sha1').update(t).digest('hex').slice(0, 6)}.webp`;
-    files.push({ path: `${dir}/${name}`, content: t });
-    thumb = `/${dir}/${name}`;
-  }
-
-  // width/height pada gambar dalam isi yang belum ada saiz
-  const saiz = new Map();
-  for (const [, src] of body.matchAll(/<img\b(?![^>]*\bwidth=)[^>]*\bsrc="([^"]+)"/g)) {
-    if (saiz.has(src)) continue;
-    const buf = await bacaAset(src);
-    saiz.set(src, buf ? await saizImej(buf).catch(() => null) : null);
-  }
-  const bodyAkhir = body.replace(/<img\b(?![^>]*\bwidth=)([^>]*\bsrc="([^"]+)"[^>]*?)(\s*\/?)>/g, (tag, attrs, src, tutup) => {
-    const s = saiz.get(src);
-    return s ? `<img${attrs} width="${s.width}" height="${s.height}"${tutup}>` : tag;
-  });
-
-  const content = toFile({ ...d, body: bodyAkhir, image, thumb, cover, og_auto });
-  const deletes = d.path && d.path !== newPath ? [d.path] : [];
-  const verb = d.path ? 'kemas kini' : 'post';
-  const sha = await commit({
-    message: `${verb}: ${d.title}\n\nDiterbitkan dari Studio`,
-    files: [...files, { path: newPath, content }],
-    deletes,
-  });
-
-  for (const f of files) {
-    const local = join(ASSETS, f.path.slice('assets/'.length));
-    await mkdir(dirname(local), { recursive: true });
-    await writeFile(local, f.content);
-  }
-  const saved = updateDraft(d.id, { path: newPath, body: bodyAkhir, image, cover, og_auto, slug_locked: true, dirty: false, published_at: new Date().toISOString() });
-  bersihUploads(d.id, `${saved.body} ${saved.image}`).catch((e) => console.error('bersih uploads:', e));
-  return c.json({ ok: true, commit: sha, url: `${SITE}${postUrl(d)}`, draft: saved });
 });
-
-// Lepas terbit, fail yang dipakai dah disalin ke assets/. Buang yang tinggal dalam uploads/<id>
-// (gambar AI yang ditolak, cover lama). Fail kurang 10 minit dibiar: mungkin job AI masih berjalan.
-async function bersihUploads(id, dipakai) {
-  const dir = join(UPLOADS, id);
-  const names = await readdir(dir).catch(() => []);
-  for (const n of names) {
-    if (dipakai.includes(`/uploads/${id}/${n}`)) continue;
-    const s = await stat(join(dir, n)).catch(() => null);
-    if (!s?.isFile() || Date.now() - s.mtimeMs < 600_000) continue;
-    await rm(join(dir, n), { force: true });
-  }
-}
 
 // Tarik balik: buang fail post dari repo, draf kekal dalam Studio
 app.post('/api/drafts/:id/unpublish', async (c) => {

@@ -4,6 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { XMLParser } from 'fast-xml-parser';
 import { Hono } from 'hono';
 import { db } from './db.js';
+import { safeFetch } from './net.js';
 
 const RSSHUB = (process.env.RSSHUB_URL || 'http://rsshub:1200').replace(/\/$/, '');
 const MODEL = 'claude-haiku-5-5';
@@ -132,10 +133,13 @@ function bacaXml(text) {
   throw new Error('Bukan feed RSS atau Atom');
 }
 
+// Sumber feed ditambah dari Studio: hanya alamat awam (kecuali RSSHub sendiri), maks 5 MB
 async function ambil(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8' }, signal: AbortSignal.timeout(60_000) });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.text();
+  const { buf } = await safeFetch(url, {
+    max: 5 * 1024 * 1024, http: true, masa: 60_000, ua: UA, percaya: `${RSSHUB}/`,
+    accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8',
+  });
+  return buf.toString('utf8');
 }
 
 const googleUrl = (q) => `https://news.google.com/rss/search?q=${encodeURIComponent(`${q} when:7d`)}&hl=en-MY&gl=MY&ceid=MY:en`;

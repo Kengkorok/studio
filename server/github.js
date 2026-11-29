@@ -38,6 +38,23 @@ export async function listPosts() {
   }
 }
 
+// Semua fail dalam satu folder (termasuk subfolder); kosong kalau folder tiada
+export async function listFiles(dir) {
+  let items;
+  try {
+    items = await gh(`/repos/${REPO}/contents/${encodeURI(dir)}?ref=${BRANCH}`);
+  } catch (e) {
+    if (e.status === 404) return [];
+    throw e;
+  }
+  const out = [];
+  for (const f of items) {
+    if (f.type === 'file') out.push(f.path);
+    else if (f.type === 'dir') out.push(...(await listFiles(f.path)));
+  }
+  return out;
+}
+
 export async function readFile(path) {
   const f = await gh(`/repos/${REPO}/contents/${encodeURI(path)}?ref=${BRANCH}`);
   return { text: Buffer.from(f.content, 'base64').toString('utf8'), sha: f.sha };

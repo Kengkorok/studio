@@ -271,7 +271,6 @@ app.post('/api/drafts/:id/imej-ai', async (c) => {
   const aku = b.aku === true;
   if (aku && !failRujukan().length) return c.json({ ralat: 'Tiada gambar rujukan dalam data/rujukan.' }, 400);
 
-  for (const [k, j] of imejJobs) if (Date.now() - j.t > 3600_000) imejJobs.delete(k);
   const job = randomUUID();
   imejJobs.set(job, { id, status: 'proses', t: Date.now() });
   (async () => {
@@ -308,7 +307,13 @@ app.get('/api/drafts/:id/imej-ai/:job', (c) => {
 // Dihantar dalam cebisan sebab Cloudflare hadkan 100MB setiap permintaan.
 // Cebisan terakhir (end=1) mula tukar di belakang; klien tanya status sampai siap.
 const VIDEO_MAX = 1024 ** 3;
-const jobs = new Map(); // up -> { id, status: 'proses' | 'siap' | 'gagal', result, ralat }
+const jobs = new Map(); // up -> { id, status: 'proses' | 'siap' | 'gagal', result, ralat, t }
+
+// Buang job lama walaupun klien tak pernah poll semula (tab ditutup masa proses)
+setInterval(() => {
+  const had = Date.now() - 3600_000;
+  for (const m of [imejJobs, jobs]) for (const [k, j] of m) if (j.status !== 'proses' && j.t < had) m.delete(k);
+}, 600_000).unref();
 
 app.post('/api/drafts/:id/video', async (c) => {
   const id = c.req.param('id');
@@ -338,16 +343,16 @@ app.post('/api/drafts/:id/video', async (c) => {
 
   const base = slugify(String(c.req.query('name') || '').replace(/\.[^.]+$/, '')).slice(0, 40) || 'video';
   const name = `${base}-${randomBytes(3).toString('hex')}`;
-  jobs.set(up, { id, status: 'proses' });
+  jobs.set(up, { id, status: 'proses', t: Date.now() });
   toMp4(tmp, join(dir, `${name}.mp4`))
     .then(async ({ poster, width, height, size }) => {
       await writeFile(join(dir, `${name}.webp`), poster);
-      jobs.set(up, { id, status: 'siap', result: { url: `/uploads/${id}/${name}.mp4`, poster: `/uploads/${id}/${name}.webp`, width, height, size } });
+      jobs.set(up, { id, status: 'siap', t: Date.now(), result: { url: `/uploads/${id}/${name}.mp4`, poster: `/uploads/${id}/${name}.webp`, width, height, size } });
     })
     .catch(async (e) => {
       console.error(e);
       await rm(join(dir, `${name}.mp4`), { force: true });
-      jobs.set(up, { id, status: 'gagal', ralat: e.status ? e.message : 'Video tak dapat diproses.' });
+      jobs.set(up, { id, status: 'gagal', t: Date.now(), ralat: e.status ? e.message : 'Video tak dapat diproses.' });
     })
     .finally(() => rm(tmp, { force: true }));
   return c.json({ status: 'proses' }, 202);
@@ -371,7 +376,8 @@ app.get('/uploads/:id/:file', async (c) => {
 
 // Gambar post sedia ada: guna salinan local kalau baru diterbit, kalau tak ambil dari laman
 app.get('/assets/*', async (c) => {
-  const rel = decodeURIComponent(c.req.path.slice('/assets/'.length));
+  let rel;
+  try { rel = decodeURIComponent(c.req.path.slice('/assets/'.length)); } catch { return c.text('URL tak sah', 400); }
   if (rel.split('/').some((p) => !p || p === '..' || p.startsWith('.'))) return c.notFound();
   try {
     return await sendFile(c, join(ASSETS, rel));

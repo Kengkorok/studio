@@ -325,6 +325,7 @@ async function listView() {
           : `<span class="pill">draf</span> disimpan ${esc(jam(p.updated_at))}`}</span>
       </button>
       ${kind === 'live' ? `<a class="row__ext mono" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="Buka di laman">↗</a>` : ''}
+      <button class="btn btn--sm btn--ghost btn--danger-text row__del" type="button" data-padam="${esc(kind === 'live' ? p.path : p.id)}" data-kind="${kind}" data-title="${esc(p.title || 'Tanpa tajuk')}" aria-label="Padam ${esc(p.title || 'tulisan ni')}">Padam</button>
     </li>`;
   view.innerHTML = `
     <section class="page">
@@ -342,6 +343,24 @@ async function listView() {
     location.hash = `/tulis/${d.id}`;
   });
   view.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { location.hash = `/tulis/${b.dataset.id}`; }));
+  view.querySelectorAll('[data-padam]').forEach((b) => b.addEventListener('click', async () => {
+    const live = b.dataset.kind === 'live';
+    const ok = await ask({
+      title: live ? `Padam post "${b.dataset.title}" dari laman?` : `Padam draf "${b.dataset.title}"?`,
+      text: live
+        ? 'Post dan gambarnya dibuang dari laman korokk.com dan repo, serta dari Studio. Link lama jadi 404. Komen giscus kekal dalam GitHub Discussions.'
+        : 'Draf dan gambar yang belum diterbit akan dipadam.',
+      ok: 'Padam', danger: true,
+    });
+    if (!ok) return;
+    b.disabled = true;
+    try {
+      if (live) await api('/api/posts', { method: 'DELETE', body: { path: b.dataset.padam } });
+      else await api(`/api/drafts/${b.dataset.padam}`, { method: 'DELETE' });
+      toast(live ? 'Post dipadam. Hilang dari laman dalam ~1 minit.' : 'Draf dipadam.', 'ok');
+      listView();
+    } catch (e) { toast(esc(e.message), 'err'); b.disabled = false; }
+  }));
   view.querySelectorAll('[data-path]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     try {
@@ -668,7 +687,7 @@ async function editorView(id) {
         const id = TIKTOK_ID.exec(input)?.[1]
           || (await api(`/api/tiktok?url=${encodeURIComponent(/https?:\/\/\S+/.exec(input)?.[0] || input.trim())}`)).id;
         insert({ type: 'tiktok', attrs: { id } });
-      } catch (e) { toast(e.message, 'err'); }
+      } catch (e) { toast(esc(e.message), 'err'); }
     },
     html: toggleHtml,
     alt: async () => {

@@ -2,8 +2,6 @@
 // Agent hanya boleh buat dan ubah draf sendiri; terbit tetap dibuat oleh Safwan dalam Studio.
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +13,7 @@ import { slugify, todayKL, prettyHtml, cleanSumber } from './post.js';
 import { toWebp } from './images.js';
 import { satukanTag } from '../shared/tags.js';
 import { ideaRoutes } from './idea.js';
+import { safeFetch } from './net.js';
 
 const NAMA = { claudrok: 'Claudrok', korokgpt: 'korokGPT' };
 
@@ -28,43 +27,6 @@ function whoIs(token) {
   if (!token) return null;
   const h = createHash('sha256').update(token).digest();
   return TOKENS.find((t) => timingSafeEqual(t.hash, h))?.author || null;
-}
-
-// ---------- Ambil fail dari internet dengan selamat ----------
-// Hanya https ke alamat awam: agent tak boleh suruh server baca rangkaian rumah.
-const PRIVATE = [
-  /^0\./, /^10\./, /^127\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-  /^(::1|::)$/, /^f[cd]/i, /^fe[89ab]/i, /^::ffff:/i,
-];
-async function assertPublic(url) {
-  const u = new URL(url);
-  if (u.protocol !== 'https:') throw new Error('Hanya link https dibenarkan');
-  const addrs = isIP(u.hostname) ? [{ address: u.hostname }] : await lookup(u.hostname, { all: true });
-  if (!addrs.length || addrs.some((a) => PRIVATE.some((re) => re.test(a.address)))) throw new Error('Alamat tak dibenarkan');
-}
-
-async function safeFetch(url, { max, accept }) {
-  let current = url;
-  for (let hop = 0; hop < 4; hop++) {
-    await assertPublic(current);
-    const r = await fetch(current, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
-      headers: { 'User-Agent': 'korokk-studio/1 (+https://korokk.com)', Accept: accept },
-    });
-    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { current = new URL(r.headers.get('location'), current).href; continue; }
-    if (!r.ok) throw new Error(`Muat turun gagal (${r.status})`);
-    if (Number(r.headers.get('content-length') || 0) > max) throw new Error('Fail terlalu besar');
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of r.body) {
-      size += chunk.length;
-      if (size > max) throw new Error('Fail terlalu besar');
-      chunks.push(chunk);
-    }
-    return { buf: Buffer.concat(chunks), type: r.headers.get('content-type') || '', url: current };
-  }
-  throw new Error('Terlalu banyak redirect');
 }
 
 // og:image dari halaman sumber

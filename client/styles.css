@@ -102,6 +102,7 @@ button { font: inherit; color: inherit; }
 .row__date, .row__meta { color: var(--muted); }
 .row__title { font: 600 22px/1.2 var(--display); letter-spacing: -.03em; transition: color .15s ease; }
 .row__ext { padding: 8px 4px 8px 16px; text-decoration: none; color: var(--muted); }
+.row__del { flex: none; margin-left: 12px; }
 .empty { margin: 20px 0 0; color: var(--muted); }
 .seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--surface); }
 .seg button { padding: 7px 14px; border: 0; border-radius: 999px; background: none; color: var(--muted); cursor: pointer; font-size: 12px; }

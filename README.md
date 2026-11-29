@@ -41,7 +41,7 @@ Jalan dalam Docker di server rumah, dibuka melalui Cloudflare Tunnel dan dikunci
   - Kos setiap jana dipaparkan.
   - **Muat turun:** butang **Muat turun** bawah cover AI, dan dalam menu terapung bila gambar AI dalam isi dipilih. Fail yang dimuat turun ialah WebP yang sama macam dalam post (nama `<slug>-<fail>.webp`). Gambar asal dari OpenRouter tak disimpan.
   - **Libatkan aku:** kotak dalam dialog jana (cover dan isi). Gambar muka dalam `data/rujukan/` (JPG/PNG/WebP, maks 4, potong ke kepala dan bahu) dihantar sebagai `input_references`, dan prompt minta ilustrasi, bukan foto. Kotak tersorok kalau folder kosong. Gambar rujukan tak masuk repo.
-- **Pin:** kotak **Pin di laman utama** dalam Tetapan. Post yang dipin keluar paling atas dalam "Tulisan terkini" korokk.com (`pin: true`).
+- **Pin:** kotak **Pin di laman utama** dalam Tetapan. Post yang dipin keluar paling atas dalam "Tulisan terkini" korokk.com (`pin: true`). Hanya satu pin: bila post yang dipin diterbit, Studio buang `pin: true` dari post lain yang dipin dalam commit yang sama.
 - **Panel Tetapan boleh dilaras:** seret garisan di tepi kiri panel (300 hingga 720px), atau fokus pada garisan dan tekan anak panah kiri/kanan. Dua klik untuk set semula ke 380px. Lebar disimpan dalam pelayar.
 - **Imej OG automatik:** post tanpa cover dapat kad 1200x630 bertajuk untuk pratonton link WhatsApp/Threads.
 - **Pratonton:** guna CSS blog sebenar dari korokk.com.
@@ -58,6 +58,12 @@ Jalan dalam Docker di server rumah, dibuka melalui Cloudflare Tunnel dan dikunci
   - Status: Simpan → Pilih → Skrip → Rakam → Terbit (atau Buang). Setiap idea ada nota sendiri, analisa, transkrip, skrip dan embed video rujukan. Disimpan automatik.
   - Link rujukan yang sama tak jadi pendua: nota baru ditambah pada idea sedia ada.
   - Thumbnail disimpan dalam `data/uploads/idea/` (link CDN TikTok luput).
+- **Jadual media sosial:** tab **Jadual** papar post TikTok (label hitam) dan YouTube (label merah) yang dah dijadual dalam [Zernio](https://zernio.com), dalam kalendar sebulan bermula Isnin.
+  - Baca sahaja: jadual diurus dan auto-post kekal di Zernio. Perlu `ZERNIO_API_KEY` (key read-only) dalam `.env`; tanpa key tab tunjuk mesej sahaja.
+  - Hari ini diserlahkan, hari yang dah lepas dipudarkan. ✓ = dah terbit, ⚠ = gagal atau masa dah lepas tapi belum terbit.
+  - Klik label untuk caption penuh, status, mesej ralat dan pautan ke video. Kalau idea dalam bank ada `zernio_post_id` yang sama, keluar butang **Buka idea**.
+  - Masa dalam waktu Malaysia. Data disimpan dalam cache 5 minit; **Muat semula** tarik terus dari Zernio. Draf, post dibatalkan dan platform lain tak dipapar.
+  - Telefon: grid tunjuk titik warna, senarai post hari dipilih keluar di bawah.
 - **Laman utama:** tab **Laman** sunting isi korokk.com tanpa kod, dari PC atau phone.
   - Atas & hero, projek Lab (video, gambar atau tiga skrin phone), perenggan peralatan, seksyen kad, milestone, sosial, footer dan SEO.
   - Seksyen kad boleh ditambah dan disusun (contoh Kerjaya, Pembelajaran & Kemahiran). Visual kad: gambar, nombor besar, terminal, papan tile atau tiada. Kad boleh dipindah antara seksyen.
@@ -205,11 +211,24 @@ Semua draf, gambar belum terbit, feed, bank idea dan token connector ada dalam f
 npm install
 cp .env.example .env
 npm run dev     # ALLOW_NO_AUTH=1, http://127.0.0.1:8460
+npm test        # node --test, tiada dependency tambahan
 ```
 
 Perlukan `ffmpeg` dalam PATH untuk video.
 
 Kod: `server/` (Hono, node:sqlite, sharp, ffmpeg, Anthropic SDK) dan `client/` (TipTap, dibundle dengan esbuild).
+
+Peta ringkas `server/`:
+
+| Fail | Isi |
+|---|---|
+| `fields.js` | Senarai medan post (front matter). Tambah medan baru di sini: lajur DB, baca/tulis fail dan semakan editor ikut sendiri |
+| `post.js` | Tukar antara draf dan fail `_posts/*.html` |
+| `publish.js` | Terbit: `bina()` sediakan fail commit (tanpa kesan sampingan), `terbit()` commit, nyahpin post lain dan buang upload lama |
+| `config.js` | Env dan laluan data |
+| `net.js` | Fetch selamat ke alamat awam sahaja (agent dan feed) |
+| `jadual.js` | Tab Jadual dari Zernio |
+| `teks.js` | `slugify`, `cleanSumber` |
 
 ## Kredit
 

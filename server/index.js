@@ -25,6 +25,7 @@ import { mcpRoutes } from './mcp.js';
 import { feedRoutes, mulaFeed } from './feed.js';
 import { lamanRoutes } from './laman.js';
 import { ideaRoutes } from './idea.js';
+import { jadualRoutes, zernioOn } from './jadual.js';
 
 const KOMEN_API = (process.env.KOMEN_API || '').replace(/\/$/, '');
 const PORT = Number(process.env.PORT || 8460);
@@ -101,7 +102,10 @@ app.route('/api/laman', lamanRoutes({ uploadId: LAMAN_ID, uploads: UPLOADS, site
 // Bank idea kandungan (tab Idea)
 app.route('/api/idea', ideaRoutes({ uploads: UPLOADS, studioUrl: STUDIO_URL, sendFile }));
 
-app.get('/api/me', (c) => c.json({ email: c.get('email'), repo: repoInfo.repo, site: SITE, komen: !!KOMEN_API, auth: authMode, coverAi: imagegenOn() ? IMAGE_MODEL : null, rujukan: failRujukan().length }));
+// Jadual media sosial dari Zernio (baca sahaja)
+app.route('/api/jadual', jadualRoutes());
+
+app.get('/api/me', (c) => c.json({ email: c.get('email'), repo: repoInfo.repo, site: SITE, komen: !!KOMEN_API, auth: authMode, coverAi: imagegenOn() ? IMAGE_MODEL : null, rujukan: failRujukan().length, zernio: zernioOn() }));
 
 // ---------- Senarai post ----------
 

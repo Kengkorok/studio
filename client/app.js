@@ -286,7 +286,7 @@ let cleanup = null;
 async function route() {
   if (cleanup) { await cleanup(); cleanup = null; }
   const hash = location.hash.slice(1) || '/';
-  const nav = hash.startsWith('/komen') ? 'komen' : hash.startsWith('/statistik') ? 'statistik' : hash.startsWith('/feed') ? 'feed' : hash.startsWith('/laman') ? 'laman' : hash.startsWith('/idea') ? 'idea' : 'tulisan';
+  const nav = hash.startsWith('/komen') ? 'komen' : hash.startsWith('/statistik') ? 'statistik' : hash.startsWith('/feed') ? 'feed' : hash.startsWith('/laman') ? 'laman' : hash.startsWith('/idea') ? 'idea' : hash.startsWith('/jadual') ? 'jadual' : 'tulisan';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-on', a.dataset.nav === nav));
   document.querySelector('.top__nav .is-on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const m = hash.match(/^\/tulis\/([0-9a-f-]{36})$/);
@@ -299,6 +299,7 @@ async function route() {
     else if (nav === 'laman') await lamanView();
     else if (/^\/idea\/\d+$/.test(hash)) await ideaDetail(hash.split('/')[2]);
     else if (nav === 'idea') await ideaView();
+    else if (nav === 'jadual') await jadualView(/^\/jadual\/\d{4}-\d{2}$/.test(hash) ? hash.slice(8) : undefined);
     else await listView();
   } catch (e) {
     view.innerHTML = `<section class="page"><p class="empty">${esc(e.message)}</p></section>`;
@@ -1146,6 +1147,153 @@ async function statistikView() {
         <tbody>${s.popular.map((p) => `<tr><th><a href="${esc(me.site + p.path)}" target="_blank" rel="noopener">${esc(p.title)}</a></th><td>${nombor(p.views)}</td><td>${nombor(p.pelawat)}</td></tr>`).join('')}</tbody>
       </table>` : ''}
     </section>`;
+}
+
+// ---------- Jadual media sosial (Zernio, baca sahaja) ----------
+
+const BULAN_PENUH = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+const HARI_PENDEK = ['Isn', 'Sel', 'Rab', 'Kha', 'Jum', 'Sab', 'Ahd'];
+const PLATFORM_JD = { tiktok: 'TikTok', youtube: 'YouTube' };
+const STATUS_JD = { scheduled: 'Dijadual', publishing: 'Sedang diterbit', published: 'Dah terbit', partial: 'Terbit separa', failed: 'Gagal' };
+const KL = 'Asia/Kuala_Lumpur';
+const tarikhKL = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: KL });
+const jamKL = (d) => new Date(d).toLocaleTimeString('en-GB', { timeZone: KL, hour: '2-digit', minute: '2-digit' });
+
+// Grid Isnin hingga Ahad yang meliputi bulan (sama dengan julatGrid di server)
+function gridBulan(bulan) {
+  const [y, m] = bulan.split('-').map(Number);
+  const pertama = new Date(Date.UTC(y, m - 1, 1));
+  const akhir = new Date(Date.UTC(y, m, 0));
+  const hari = [];
+  const d = new Date(pertama); d.setUTCDate(1 - ((pertama.getUTCDay() + 6) % 7));
+  const tamat = new Date(akhir); tamat.setUTCDate(akhir.getUTCDate() + (6 - ((akhir.getUTCDay() + 6) % 7)));
+  for (; d <= tamat; d.setUTCDate(d.getUTCDate() + 1)) hari.push(d.toISOString().slice(0, 10));
+  return hari;
+}
+const tambahBulan = (bulan, n) => {
+  const [y, m] = bulan.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+};
+
+// Tanda pada label: ✓ dah terbit, ⚠ gagal atau masa dah lepas tapi belum terbit
+function tandaAcara(a) {
+  if (a.status === 'published') return { simbol: '✓', teks: 'Dah terbit' };
+  if (a.status === 'failed' || a.statusPlatform === 'failed') return { simbol: '⚠', teks: 'Gagal' };
+  if (a.status === 'scheduled' && new Date(a.masa) < new Date(Date.now() - 15 * 60_000)) return { simbol: '⚠', teks: 'Masa dah lepas, belum terbit' };
+  return null;
+}
+
+async function jadualView(bulan = tarikhKL(Date.now()).slice(0, 7), segar = false) {
+  const hariIni = tarikhKL(Date.now());
+  view.innerHTML = `
+    <section class="page page--jd">
+      <div class="page__head">
+        <h1 class="page__title">Jadual</h1>
+        <div class="jd__tools">
+          <span class="jd__legend mono"><span class="jd__dot jd__dot--tiktok"></span>TikTok <span class="jd__dot jd__dot--youtube"></span>YouTube</span>
+          <button class="btn btn--sm btn--ghost" type="button" id="jd-segar" ${me.zernio ? '' : 'hidden'}>Muat semula</button>
+        </div>
+      </div>
+      <div class="jd__nav">
+        <button class="btn btn--sm btn--ghost" type="button" id="jd-sebelum" aria-label="Bulan sebelum">‹</button>
+        <h2 class="jd__bulan" id="jd-bulan">${BULAN_PENUH[Number(bulan.slice(5)) - 1]} ${bulan.slice(0, 4)}</h2>
+        <button class="btn btn--sm btn--ghost" type="button" id="jd-selepas" aria-label="Bulan selepas">›</button>
+        <button class="btn btn--sm" type="button" id="jd-hari-ini" ${bulan === hariIni.slice(0, 7) ? 'hidden' : ''}>Hari ini</button>
+        <span class="jd__info mono muted" id="jd-info">Memuat...</span>
+      </div>
+      <div id="jd-banner"></div>
+      <div class="jd" role="grid" aria-labelledby="jd-bulan" id="jd-grid"></div>
+      <div class="jd__hari" id="jd-hari" aria-live="polite"></div>
+    </section>
+    <dialog class="dlg jd__dlg" id="jd-dlg"><div class="dlg__form" id="jd-dlg-isi"></div></dialog>`;
+
+  const pergi = (b) => { location.hash = `/jadual/${b}`; };
+  $('#jd-sebelum').addEventListener('click', () => pergi(tambahBulan(bulan, -1)));
+  $('#jd-selepas').addEventListener('click', () => pergi(tambahBulan(bulan, 1)));
+  $('#jd-hari-ini').addEventListener('click', () => pergi(hariIni.slice(0, 7)));
+  $('#jd-segar').addEventListener('click', () => jadualView(bulan, true));
+
+  let acara = [];
+  if (!me.zernio) {
+    $('#jd-banner').innerHTML = '<p class="banner banner--warn">Isi <code>ZERNIO_API_KEY</code> dalam .env Studio (key read-only dari zernio.com/dashboard/api-keys), kemudian bina semula container.</p>';
+    $('#jd-info').textContent = '';
+  } else {
+    try {
+      const r = await api(`/api/jadual?bulan=${bulan}${segar ? '&segar=1' : ''}`);
+      if (r.tiadaKey) throw new Error('ZERNIO_API_KEY belum diisi.');
+      acara = r.acara;
+      $('#jd-info').textContent = `${acara.length} post · dikemas kini ${jamKL(r.dikemas)}`;
+    } catch (e) {
+      $('#jd-banner').innerHTML = `<p class="banner banner--err">${esc(e.message)}</p>`;
+      $('#jd-info').textContent = '';
+    }
+  }
+
+  const ikutHari = new Map();
+  for (const a of acara) {
+    const k = tarikhKL(a.masa);
+    if (!ikutHari.has(k)) ikutHari.set(k, []);
+    ikutHari.get(k).push(a);
+  }
+  const label = (a, i) => {
+    const t = tandaAcara(a);
+    return `<button type="button" class="jd__lbl jd__lbl--${a.platform}" data-i="${i}" title="${esc(`${PLATFORM_JD[a.platform]} · ${jamKL(a.masa)} · ${a.caption.slice(0, 120)}`)}">
+      <span class="jd__jam mono">${jamKL(a.masa)}</span><span class="jd__cap">${esc(a.caption || '(tiada caption)')}</span>${t ? `<span class="jd__tanda" aria-label="${t.teks}">${t.simbol}</span>` : ''}</button>`;
+  };
+
+  const hari = gridBulan(bulan);
+  let pilih = hari.includes(hariIni) ? hariIni : `${bulan}-01`;
+  $('#jd-grid').innerHTML = `
+    <div class="jd__kepala" role="row">${HARI_PENDEK.map((h) => `<span role="columnheader" class="mono">${h}</span>`).join('')}</div>
+    <div class="jd__petak-semua">${hari.map((h) => {
+      const senarai = ikutHari.get(h) || [];
+      const kelas = ['jd__petak', h.slice(0, 7) !== bulan && 'is-luar', h < hariIni && 'is-lepas', h === hariIni && 'is-hari-ini', h === pilih && 'is-pilih'].filter(Boolean).join(' ');
+      return `<div class="${kelas}" role="gridcell" data-hari="${h}" tabindex="-1" ${h === hariIni ? 'aria-current="date"' : ''}>
+        <span class="jd__no">${Number(h.slice(8))}</span>
+        <div class="jd__senarai">${senarai.map((a) => label(a, acara.indexOf(a))).join('')}</div>
+        ${senarai.length ? `<span class="jd__titik" aria-hidden="true">${senarai.map((a) => `<i class="jd__dot jd__dot--${a.platform}"></i>`).join('')}</span>` : ''}
+      </div>`;
+    }).join('')}</div>`;
+
+  // Telefon: senarai hari dipilih di bawah grid
+  const paparHari = (h) => {
+    pilih = h;
+    view.querySelectorAll('.jd__petak').forEach((p) => p.classList.toggle('is-pilih', p.dataset.hari === h));
+    const senarai = ikutHari.get(h) || [];
+    const [y, m, d] = h.split('-');
+    $('#jd-hari').innerHTML = `<h3 class="label mono">${Number(d)} ${BULAN_PENUH[Number(m) - 1]} ${y}${h === hariIni ? ' · hari ini' : ''}</h3>
+      ${senarai.length ? senarai.map((a) => label(a, acara.indexOf(a))).join('') : '<p class="empty">Tiada post dijadual.</p>'}`;
+  };
+  paparHari(pilih);
+
+  const dlg = $('#jd-dlg');
+  const buka = (a) => {
+    const t = tandaAcara(a);
+    const [y, m, d] = tarikhKL(a.masa).split('-');
+    $('#jd-dlg-isi').innerHTML = `
+      <p class="mono"><span class="jd__lbl jd__lbl--${a.platform} jd__lbl--chip">${PLATFORM_JD[a.platform]}</span> ${a.akaun ? `@${esc(a.akaun.replace(/^@/, ''))}` : ''}</p>
+      <p class="dlg__title">${Number(d)} ${BULAN_PENUH[Number(m) - 1]} ${y}, ${jamKL(a.masa)}</p>
+      <p class="mono">${esc(STATUS_JD[a.status] || a.status)}${t && t.simbol === '⚠' ? ` · ${esc(t.teks)}` : ''}</p>
+      ${a.ralat ? `<p class="banner banner--err">${esc(a.ralat)}</p>` : ''}
+      <p class="jd__caption">${esc(a.caption || '(tiada caption)')}</p>
+      <div class="dlg__actions">
+        ${a.idea ? `<a class="btn btn--ghost" href="#/idea/${a.idea.id}">Buka idea</a>` : ''}
+        ${a.url ? `<a class="btn btn--ghost" href="${esc(a.url)}" target="_blank" rel="noopener">Lihat di ${PLATFORM_JD[a.platform]} ↗</a>` : ''}
+        <button class="btn btn--ink" type="button" id="jd-tutup">Tutup</button>
+      </div>`;
+    $('#jd-tutup').addEventListener('click', () => dlg.close());
+    view.querySelectorAll('#jd-dlg-isi a[href^="#/"]').forEach((x) => x.addEventListener('click', () => dlg.close()));
+    dlg.showModal();
+  };
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  view.querySelector('.page--jd').addEventListener('click', (e) => {
+    const lbl = e.target.closest('.jd__lbl[data-i]');
+    if (lbl) { e.stopPropagation(); buka(acara[Number(lbl.dataset.i)]); return; }
+    const petak = e.target.closest('.jd__petak');
+    if (petak) paparHari(petak.dataset.hari);
+  });
 }
 
 // ---------- Feed idea kandungan ----------

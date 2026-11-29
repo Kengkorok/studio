@@ -386,6 +386,66 @@ button { font: inherit; color: inherit; }
 .src-form__uji.is-err { color: var(--danger); }
 .src-form__act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
+/* Jadual media sosial (Zernio) */
+.page--jd { width: min(100% - 48px, 1240px); }
+.jd__tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.jd__legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.jd__legend .jd__dot:not(:first-child) { margin-left: 8px; }
+.jd__dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.jd__dot--tiktok { background: #000; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .25); }
+.jd__dot--youtube { background: #CC0000; }
+.jd__nav { display: flex; align-items: center; gap: 8px; margin-top: 28px; flex-wrap: wrap; }
+.jd__bulan { margin: 0 6px; min-width: 9ch; font: 600 26px/1.1 var(--display); letter-spacing: -.03em; text-align: center; }
+.jd__info { margin-left: auto; font-size: 12px; }
+.jd { margin-top: 18px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.jd__kepala, .jd__petak-semua { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.jd__kepala span { padding: 10px 12px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--line); }
+.jd__petak { position: relative; min-height: 124px; padding: 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--raised); cursor: default; }
+.jd__petak:nth-child(7n) { border-right: 0; }
+.jd__petak.is-luar { background: var(--surface); }
+.jd__petak.is-luar .jd__no { opacity: .45; }
+/* Hari dah lepas: nombor dan latar dipudarkan, warna label platform kekal */
+.jd__petak.is-lepas:not(.is-hari-ini) { background: color-mix(in srgb, var(--surface) 55%, var(--raised)); }
+.jd__petak.is-lepas:not(.is-hari-ini) .jd__no { opacity: .45; }
+.jd__no { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font: 500 13px/1 var(--mono); }
+.jd__petak.is-hari-ini { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--raised)); }
+.jd__petak.is-hari-ini .jd__no { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.jd__senarai { display: grid; gap: 4px; margin-top: 6px; }
+.jd__lbl {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; padding: 4px 7px; border: 0; border-radius: 7px;
+  color: #fff; font: 500 12px/1.3 var(--sans); text-align: left; cursor: pointer;
+}
+.jd__lbl:hover { filter: brightness(1.25); }
+.jd__lbl:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.jd__lbl--tiktok { background: #000; }
+.jd__lbl--youtube { background: #CC0000; }
+:root[data-theme="dark"] .jd__lbl--tiktok { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .jd__lbl--tiktok { box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28); } }
+.jd__jam { flex: none; font-size: 11px; opacity: .85; }
+.jd__cap { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.jd__tanda { flex: none; font-size: 12px; }
+.jd__lbl--chip { display: inline-flex; width: auto; padding: 3px 9px; cursor: default; }
+.jd__titik { display: none; }
+.jd__hari { display: none; }
+.jd__hari .jd__lbl { padding: 10px 12px; margin-top: 8px; font-size: 14px; }
+.jd__caption { margin: 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.jd__dlg { width: min(520px, calc(100vw - 32px)); }
+.jd__dlg .dlg__actions { flex-wrap: wrap; }
+
+/* Telefon: grid tunjuk titik warna, senarai hari dipilih di bawah */
+@media (max-width: 720px) {
+  .page--jd { width: calc(100% - 24px); }
+  .jd__info { width: 100%; margin-left: 0; }
+  .jd__kepala span { padding: 8px 0; text-align: center; font-size: 10px; }
+  .jd__petak { min-height: 58px; padding: 6px 2px; text-align: center; cursor: pointer; }
+  .jd__no { min-width: 24px; height: 24px; font-size: 12px; }
+  .jd__senarai { display: none; }
+  .jd__titik { display: flex; justify-content: center; gap: 3px; margin-top: 4px; }
+  .jd__titik .jd__dot { width: 6px; height: 6px; border-radius: 50%; }
+  .jd__petak.is-pilih:not(.is-hari-ini) .jd__no { box-shadow: inset 0 0 0 1.5px var(--ink); }
+  .jd__hari { display: block; }
+}
+
 /* ---------- Tablet / telefon ---------- */
 @media (max-width: 960px) {
   .ed__body { grid-template-columns: 1fr; }

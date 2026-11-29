@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import { lajur, encodeMedan, decodeMedan } from './fields.js';
 
 export const DATA_DIR = process.env.DATA_DIR || join(process.cwd(), 'data');
 mkdirSync(join(DATA_DIR, 'uploads'), { recursive: true });
@@ -32,46 +33,36 @@ db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS drafts_path ON drafts(path) WHERE path IS NOT NULL;
 `);
 
-// Lajur yang ditambah selepas versi pertama
+// Lajur yang ditambah selepas versi pertama: medan post dari fields.js, plus lajur lama untuk migrasi sumber
 const cols = new Set(db.prepare('PRAGMA table_info(drafts)').all().map((c) => c.name));
 for (const [name, def] of [
-  ['author', "TEXT NOT NULL DEFAULT 'safwan'"], // safwan, claudrok atau korokgpt
+  ...lajur(),
   ['sumber_url', "TEXT NOT NULL DEFAULT ''"],
   ['sumber_title', "TEXT NOT NULL DEFAULT ''"],
-  ['image_credit', "TEXT NOT NULL DEFAULT ''"],
-  ['sumber', "TEXT NOT NULL DEFAULT '[]'"], // [{ url, title }], ganti sumber_url/sumber_title
   ['ai_prompts', "TEXT NOT NULL DEFAULT '{}'"], // { 'ai-xxxx.webp': { prompt, nisbah } } untuk Jana semula
-  ['pin', 'INTEGER NOT NULL DEFAULT 0'], // dipin di atas "Tulisan terkini" laman utama
 ]) if (!cols.has(name)) db.exec(`ALTER TABLE drafts ADD COLUMN ${name} ${def}`);
 // Pindah sumber tunggal lama ke senarai (lajur lama dikosongkan supaya tak dipindah semula)
 db.exec(`UPDATE drafts SET sumber = json_array(json_object('url', sumber_url, 'title', sumber_title)), sumber_url = '', sumber_title = ''
   WHERE sumber_url != ''`);
 
-const FIELDS = ['path', 'title', 'slug', 'slug_locked', 'date', 'description', 'tags', 'image', 'image_alt', 'cover', 'komen', 'og_auto', 'body', 'dirty', 'published_at', 'author', 'sumber', 'image_credit', 'ai_prompts', 'pin'];
+// Lajur draf yang bukan medan post (medan post datang dari fields.js)
+const DALAMAN = { path: 'teks', slug: 'teks', slug_locked: 'bool', date: 'teks', body: 'teks', dirty: 'bool', published_at: 'teks', ai_prompts: 'json' };
 const now = () => new Date().toISOString();
 
 function decode(row) {
   if (!row) return null;
-  return {
-    ...row,
-    tags: JSON.parse(row.tags),
-    ...('sumber' in row ? { sumber: JSON.parse(row.sumber) } : {}),
-    ...('ai_prompts' in row ? { ai_prompts: JSON.parse(row.ai_prompts) } : {}),
-    slug_locked: !!row.slug_locked,
-    cover: !!row.cover,
-    komen: !!row.komen,
-    pin: !!row.pin,
-    og_auto: !!row.og_auto,
-    dirty: !!row.dirty,
-  };
+  const d = decodeMedan(row, { ...row });
+  if ('slug_locked' in row) d.slug_locked = !!row.slug_locked;
+  if ('dirty' in row) d.dirty = !!row.dirty;
+  if ('ai_prompts' in row) d.ai_prompts = JSON.parse(row.ai_prompts || '{}');
+  return d;
 }
 
 function encode(d) {
-  const out = {};
-  for (const k of FIELDS) {
+  const out = encodeMedan(d);
+  for (const [k, t] of Object.entries(DALAMAN)) {
     if (!(k in d)) continue;
-    const v = d[k];
-    out[k] = k === 'tags' || k === 'sumber' ? JSON.stringify(v || []) : k === 'ai_prompts' ? JSON.stringify(v || {}) : typeof v === 'boolean' ? Number(v) : v;
+    out[k] = t === 'bool' ? Number(!!d[k]) : t === 'json' ? JSON.stringify(d[k] || {}) : d[k];
   }
   return out;
 }

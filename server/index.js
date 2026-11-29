@@ -12,7 +12,8 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto';
 
 import { DATA_DIR, listDrafts, getDraft, getDraftByPath, createDraft, updateDraft, deleteDraft } from './db.js';
 import { listPosts, listFiles, readFile as readRepoFile, commit, repoInfo, discussionComments } from './github.js';
-import { fromFile, toFile, postPath, postUrl, parsePath, slugify, todayKL, prettyHtml, AUTHORS, cleanSumber } from './post.js';
+import { fromFile, toFile, postPath, postUrl, parsePath, slugify, todayKL, prettyHtml } from './post.js';
+import { dariEditor } from './fields.js';
 import { toWebp, toCoverWebp, toNisbahWebp, ogCard, toThumbWebp, saizImej } from './images.js';
 import { IMAGE_MODEL, NISBAH, imagegenOn, promptDari, janaGambar, failRujukan } from './imagegen.js';
 import { toMp4 } from './video.js';
@@ -185,12 +186,8 @@ app.put('/api/drafts/:id', async (c) => {
   const d = getDraft(c.req.param('id'));
   if (!d) return c.json({ ralat: 'Draf tiada' }, 404);
   const b = await c.req.json();
-  const f = {};
-  for (const k of ['title', 'description', 'image', 'image_alt', 'image_credit', 'body']) if (typeof b[k] === 'string') f[k] = b[k];
-  if (Array.isArray(b.sumber)) f.sumber = cleanSumber(b.sumber);
-  if (AUTHORS.includes(b.author)) f.author = b.author;
-  for (const k of ['cover', 'komen', 'pin']) if (typeof b[k] === 'boolean') f[k] = b[k];
-  if (Array.isArray(b.tags)) f.tags = [...new Set(b.tags.map((t) => slugify(t)).filter(Boolean))].slice(0, 8);
+  const f = dariEditor(b);
+  if (typeof b.body === 'string') f.body = b.body;
   if (typeof b.date === 'string' && DATE_RE.test(b.date)) f.date = b.date;
   if (typeof b.slug === 'string') { f.slug = slugify(b.slug); f.slug_locked = true; }
   if (b.slug_locked === false) f.slug_locked = false;

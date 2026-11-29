@@ -2,17 +2,12 @@
 import YAML from 'yaml';
 import { marked } from 'marked';
 
-// Penulis yang dikenali laman (_data/penulis.yml dalam repo blog)
-export const AUTHORS = ['safwan', 'claudrok', 'korokgpt'];
+import { slugify, cleanSumber } from './teks.js';
+import { AUTHORS, dariFrontMatter, keFrontMatter } from './fields.js';
+
+export { slugify, cleanSumber, AUTHORS };
 
 const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
-
-export function slugify(s) {
-  return String(s || '')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-    .slice(0, 80).replace(/-+$/g, '');
-}
 
 export function todayKL() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
@@ -32,53 +27,20 @@ export function fromFile(path, text) {
   let body = m ? text.slice(m[0].length) : text;
   body = body.replace(/^\s*\{%-?\s*raw\s*-?%\}\s*/, '').replace(/\s*\{%-?\s*endraw\s*-?%\}\s*$/, '');
   if (info.ext !== 'html') body = marked.parse(body, { gfm: true });
-  const tags = Array.isArray(fm.tags) ? fm.tags : String(fm.tags || '').split(/[\s,]+/).filter(Boolean);
   return {
-    title: String(fm.title || ''),
+    ...dariFrontMatter(fm),
     slug: info.slug || slugify(fm.title),
     date: info.date || todayKL(),
-    description: String(fm.description || ''),
-    tags: tags.map(String),
-    image: fm.image ? String(fm.image) : '',
-    image_alt: fm.image_alt ? String(fm.image_alt) : '',
-    cover: fm.cover !== false,
-    komen: fm.komen !== false,
-    pin: fm.pin === true,
-    og_auto: fm.og_auto === true,
-    author: AUTHORS.includes(fm.author) ? fm.author : 'safwan',
-    // Post lama simpan satu objek; sekarang senarai
-    sumber: cleanSumber(Array.isArray(fm.sumber) ? fm.sumber : fm.sumber ? [fm.sumber] : []),
-    image_credit: fm.image_credit ? String(fm.image_credit) : '',
     body: body.trim(),
   };
 }
 
 // Medan draf -> kandungan fail .html untuk Jekyll
 export function toFile(d) {
-  const fm = { title: d.title };
-  if (d.description) fm.description = d.description;
-  if (d.tags?.length) fm.tags = d.tags;
-  if (d.image) fm.image = d.image;
-  if (d.image && d.thumb) fm.thumb = d.thumb;
-  if (d.image && d.image_alt) fm.image_alt = d.image_alt;
-  if (d.image && d.image_credit) fm.image_credit = d.image_credit;
-  if (d.image && d.cover === false) fm.cover = false;
-  if (d.author && d.author !== 'safwan') fm.author = d.author;
-  if (d.sumber?.length) fm.sumber = d.sumber.map((s) => ({ title: s.title || s.url, url: s.url }));
-  if (d.og_auto) fm.og_auto = true;
-  if (d.komen === false) fm.komen = false;
-  if (d.pin) fm.pin = true;
+  const fm = keFrontMatter(d);
   const yaml = YAML.stringify(fm, { lineWidth: 0, flowCollectionPadding: false }).trimEnd();
   // {% raw %} supaya teks macam {{ ini }} dalam post tak diproses oleh Liquid
   return `---\n${yaml}\n---\n{% raw %}\n${d.body.trim()}\n{% endraw %}\n`;
-}
-
-// Senarai sumber: link http(s) sahaja, maksimum 10
-export function cleanSumber(list) {
-  return (Array.isArray(list) ? list : [])
-    .map((s) => ({ url: String(s?.url || '').trim().slice(0, 500), title: String(s?.title || '').trim().slice(0, 160) }))
-    .filter((s) => /^https?:\/\/\S+$/.test(s.url))
-    .slice(0, 10);
 }
 
 export function postPath(d) {

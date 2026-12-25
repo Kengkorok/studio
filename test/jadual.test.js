@@ -1,7 +1,7 @@
 import './sedia.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { julatGrid, keAcara } from '../server/jadual.js';
+import { acaraBuffer, julatGrid, keAcara } from '../server/jadual.js';
 
 test('julatGrid mula Isnin dan tamat Ahad', () => {
   assert.deepEqual(julatGrid('2026-11'), { dari: '2026-10-26', hingga: '2026-12-06' }); // 1 Nov 2026 hari Ahad
@@ -27,4 +27,18 @@ test('keAcara guna masa terbit dan pautan bila dah terbit', () => {
   });
   assert.equal(a.masa, '2026-11-25T13:00:05Z');
   assert.equal(a.url, 'https://www.tiktok.com/@a/video/1');
+});
+
+test('acaraBuffer: status disamakan dengan Zernio, draf dan post dari app disorok', () => {
+  const post = { id: 'b1', status: 'scheduled', via: 'buffer', text: ' Hai ', dueAt: '2026-12-28T12:30:00.000Z', sentAt: null, channelService: 'instagram', channel: { name: 'kengkorokk' }, externalLink: null, error: null };
+  const [a] = acaraBuffer(post);
+  assert.deepEqual([a.platform, a.masa, a.status, a.caption, a.akaun, a.url], ['instagram', '2026-12-28T12:30:00.000Z', 'scheduled', 'Hai', 'kengkorokk', '']);
+  const [b] = acaraBuffer({ ...post, status: 'sent', sentAt: '2026-12-28T12:31:00.000Z', externalLink: 'https://www.instagram.com/reel/x' });
+  assert.deepEqual([b.status, b.masa, b.url], ['published', '2026-12-28T12:31:00.000Z', 'https://www.instagram.com/reel/x']);
+  const [c] = acaraBuffer({ ...post, status: 'error', error: { message: 'Token luput' } });
+  assert.deepEqual([c.status, c.ralat], ['failed', 'Token luput']);
+  assert.equal(acaraBuffer({ ...post, externalLink: 'javascript:alert(1)' })[0].url, '');
+  assert.deepEqual(acaraBuffer({ ...post, status: 'draft' }), []);
+  assert.deepEqual(acaraBuffer({ ...post, via: 'network', status: 'sent' }), []);
+  assert.deepEqual(acaraBuffer({ ...post, channelService: 'linkedin' }), []);
 });

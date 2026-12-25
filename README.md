@@ -58,12 +58,12 @@ Jalan dalam Docker di server rumah, dibuka melalui Cloudflare Tunnel dan dikunci
   - Status: Simpan → Pilih → Skrip → Rakam → Terbit (atau Buang). Setiap idea ada nota sendiri, analisa, transkrip, skrip dan embed video rujukan. Disimpan automatik.
   - Link rujukan yang sama tak jadi pendua: nota baru ditambah pada idea sedia ada.
   - Thumbnail disimpan dalam `data/uploads/idea/` (link CDN TikTok luput).
-- **Jadual media sosial:** tab **Jadual** papar post TikTok (label hitam) dan YouTube (label merah) yang dah dijadual dalam [Zernio](https://zernio.com), dalam kalendar sebulan bermula Isnin.
-  - Baca sahaja: jadual diurus dan auto-post kekal di Zernio. Perlu `ZERNIO_API_KEY` (key read-only) dalam `.env`; tanpa key tab tunjuk mesej sahaja.
-  - Hari ini diserlahkan, hari yang dah lepas dipudarkan. ✓ = dah terbit, ⚠ = gagal atau masa dah lepas tapi belum terbit.
-  - Klik label untuk caption penuh, status, mesej ralat dan pautan ke video. Kalau idea dalam bank ada `zernio_post_id` yang sama, keluar butang **Buka idea**.
-  - Masa dalam waktu Malaysia. Data disimpan dalam cache 5 minit; **Muat semula** tarik terus dari Zernio. Draf, post dibatalkan dan platform lain tak dipapar.
-  - Telefon: grid tunjuk titik warna, senarai post hari dipilih keluar di bawah.
+- **Jadual media sosial:** tab **Jadual** papar post TikTok dan YouTube dari [Zernio](https://zernio.com), serta Instagram, Facebook dan Threads dari [Buffer](https://buffer.com), dalam satu kalendar sebulan bermula Isnin.
+  - Baca sahaja: jadual diurus dan auto-post kekal di Zernio dan Buffer. Perlu `ZERNIO_API_KEY` dan `BUFFER_API_KEY` (key read-only) dalam `.env`. Kalau satu key tiada atau gagal, sumber yang lagi satu tetap dipapar.
+  - Setiap post ialah satu ikon platform. Ikon pudar = dah terbit, titik merah = gagal atau masa dah lepas tapi belum terbit.
+  - Klik ikon untuk caption penuh, status, mesej ralat dan pautan ke video. Kalau idea dalam bank ada `zernio_post_id` yang sama, keluar butang **Buka idea**.
+  - Masa dalam waktu Malaysia. Data disimpan dalam cache 5 minit; **Muat semula** tarik terus dari Zernio dan Buffer. Draf, post dibatalkan dan post yang ditulis terus dalam app Threads/IG tak dipapar.
+  - Telefon: tekan hari untuk senarai post di bawah grid, kemudian tekan post untuk butiran.
 - **Laman utama:** tab **Laman** sunting isi korokk.com tanpa kod, dari PC atau phone.
   - Atas & hero, projek Lab (video, gambar atau tiga skrin phone), perenggan peralatan, seksyen kad, milestone, sosial, footer dan SEO.
   - Seksyen kad boleh ditambah dan disusun (contoh Kerjaya, Pembelajaran & Kemahiran). Visual kad: gambar, nombor besar, terminal, papan tile atau tiada. Kad boleh dipindah antara seksyen.
@@ -227,7 +227,7 @@ Peta ringkas `server/`:
 | `publish.js` | Terbit: `bina()` sediakan fail commit (tanpa kesan sampingan), `terbit()` commit, nyahpin post lain dan buang upload lama |
 | `config.js` | Env dan laluan data |
 | `net.js` | Fetch selamat ke alamat awam sahaja (agent dan feed) |
-| `jadual.js` | Tab Jadual dari Zernio |
+| `jadual.js` | Tab Jadual dari Zernio dan Buffer |
 | `teks.js` | `slugify`, `cleanSumber` |
 
 ## Kredit

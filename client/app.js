@@ -1252,11 +1252,19 @@ async function jadualView(bulan = tarikhKL(Date.now()).slice(0, 7), segar = fals
     const teks = `${PLATFORM_JD[a.platform]}, ${jamKL(a.masa)}, ${t ? t.teks : STATUS_JD[a.status] || a.status}`;
     return `<button type="button" class="jd__ikon${a.status === 'published' ? ' is-terbit' : ''}${t?.simbol === '⚠' ? ' is-gagal' : ''}" data-i="${i}" aria-label="${esc(teks)}" title="${esc(`${teks}\n${a.caption.slice(0, 120)}`)}">${ikonJd(a.platform)}</button>`;
   };
-  const label = (a, i) => {
-    const t = tandaAcara(a);
-    return `<button type="button" class="jd__lbl" data-i="${i}">
-      ${ikonJd(a.platform)}<span class="jd__jam mono">${jamKL(a.masa)}</span><span class="jd__cap">${esc(a.caption || '(tiada caption)')}</span>${t ? `<span class="jd__tanda" aria-label="${t.teks}">${t.simbol}</span>` : ''}</button>`;
-  };
+  // Kad preview dalam senarai hari: thumbnail, masa, status, tajuk atau caption
+  const statusTeks = (a) => { const t = tandaAcara(a); return t?.simbol === '⚠' ? t.teks : STATUS_JD[a.status] || a.status; };
+  const thumb = (a) => (a.gambar ? `<img src="${esc(a.gambar)}" alt="" loading="lazy">`
+    : a.video ? `<video src="${esc(a.video)}#t=1.5" preload="metadata" muted playsinline tabindex="-1"></video>` : ikonJd(a.platform));
+  const kad = (a) => `<button type="button" class="jd__kad" data-i="${acara.indexOf(a)}">
+      <span class="jd__thumb">${thumb(a)}</span>
+      <span class="jd__kad-isi">
+        <span class="jd__kad-atas">${ikonJd(a.platform)}<b>${PLATFORM_JD[a.platform]}</b><span class="mono">${jamKL(a.masa)}</span></span>
+        <span class="jd__kad-teks">${esc(a.tajuk || a.caption || '(tiada caption)')}</span>
+        <span class="jd__kad-status mono${tandaAcara(a)?.simbol === '⚠' ? ' is-gagal' : ''}">${esc(statusTeks(a))}</span>
+      </span></button>`;
+  const senaraiHari = (h) => (ikutHari.get(h) || []).map(kad).join('') || '<p class="empty">Tiada post dijadual.</p>';
+  const namaHari = (h) => { const [y, m, d] = h.split('-'); return `${Number(d)} ${BULAN_PENUH[Number(m) - 1]} ${y}`; };
 
   const hari = gridBulan(bulan);
   let pilih = hari.includes(hariIni) ? hariIni : `${bulan}-01`;
@@ -1266,48 +1274,79 @@ async function jadualView(bulan = tarikhKL(Date.now()).slice(0, 7), segar = fals
       const senarai = ikutHari.get(h) || [];
       const kelas = ['jd__petak', h.slice(0, 7) !== bulan && 'is-luar', h < hariIni && 'is-lepas', h === hariIni && 'is-hari-ini', h === pilih && 'is-pilih'].filter(Boolean).join(' ');
       return `<div class="${kelas}" role="gridcell" data-hari="${h}" tabindex="-1" ${h === hariIni ? 'aria-current="date"' : ''}>
-        <span class="jd__no">${Number(h.slice(8))}</span>
+        <button type="button" class="jd__no" aria-label="${namaHari(h)}, ${senarai.length} post, lihat senarai">${Number(h.slice(8))}</button>
         <div class="jd__senarai">${senarai.map((a) => ikon(a, acara.indexOf(a))).join('')}</div>
       </div>`;
     }).join('')}</div>`;
 
-  // Telefon: senarai hari dipilih di bawah grid
+  // Telefon: senarai hari dipilih di bawah grid. Skrin besar: senarai dalam dialog.
+  const telefon = window.matchMedia('(max-width: 720px)');
   const paparHari = (h) => {
     pilih = h;
     view.querySelectorAll('.jd__petak').forEach((p) => p.classList.toggle('is-pilih', p.dataset.hari === h));
-    const senarai = ikutHari.get(h) || [];
-    const [y, m, d] = h.split('-');
-    $('#jd-hari').innerHTML = `<h3 class="label mono">${Number(d)} ${BULAN_PENUH[Number(m) - 1]} ${y}${h === hariIni ? ' · hari ini' : ''}</h3>
-      ${senarai.length ? senarai.map((a) => label(a, acara.indexOf(a))).join('') : '<p class="empty">Tiada post dijadual.</p>'}`;
+    $('#jd-hari').innerHTML = `<h3 class="label mono">${namaHari(h)}${h === hariIni ? ' · hari ini' : ''}</h3>${senaraiHari(h)}`;
   };
   paparHari(pilih);
 
   const dlg = $('#jd-dlg');
-  const buka = (a) => {
+  const isi = $('#jd-dlg-isi');
+  const tukarIsi = (html) => {
+    isi.querySelectorAll('video').forEach((v) => v.pause());
+    isi.innerHTML = html;
+    dlg.scrollTop = 0;
+    if (html && !dlg.open) dlg.showModal();
+  };
+  const bukaHari = (h) => {
+    const n = (ikutHari.get(h) || []).length;
+    tukarIsi(`
+      <p class="dlg__title">${namaHari(h)}</p>
+      <p class="mono muted">${h === hariIni ? 'Hari ini · ' : ''}${n} post</p>
+      <div class="jd__kad-semua">${senaraiHari(h)}</div>
+      <div class="dlg__actions"><button class="btn btn--ink" type="button" data-tutup>Tutup</button></div>`);
+  };
+  // dariHari: dibuka dari senarai dalam dialog, jadi ada butang untuk balik ke senarai tu
+  const buka = (a, dariHari = '') => {
     const t = tandaAcara(a);
-    const [y, m, d] = tarikhKL(a.masa).split('-');
-    $('#jd-dlg-isi').innerHTML = `
+    const poster = a.gambar ? ` poster="${esc(a.gambar)}" preload="none"` : ' preload="metadata"';
+    const media = a.video ? `<video class="jd__media" src="${esc(a.video)}${a.gambar ? '' : '#t=1.5'}"${poster} controls playsinline></video>`
+      : a.gambar ? `<img class="jd__media" src="${esc(a.gambar)}" alt="">` : '';
+    tukarIsi(`
       <p class="jd__platform">${ikonJd(a.platform)}<b>${PLATFORM_JD[a.platform]}</b> ${a.akaun ? `@${esc(a.akaun.replace(/^@/, ''))}` : ''}</p>
-      <p class="dlg__title">${Number(d)} ${BULAN_PENUH[Number(m) - 1]} ${y}, ${jamKL(a.masa)}</p>
+      <p class="dlg__title">${namaHari(tarikhKL(a.masa))}, ${jamKL(a.masa)}</p>
       <p class="mono">${esc(STATUS_JD[a.status] || a.status)}${t && t.simbol === '⚠' && t.teks !== STATUS_JD[a.status] ? ` · ${esc(t.teks)}` : ''}</p>
       ${a.ralat ? `<p class="banner banner--err">${esc(a.ralat)}</p>` : ''}
+      ${media}
+      ${a.tajuk ? `<p><b>${esc(a.tajuk)}</b></p>` : ''}
       <p class="jd__caption">${esc(a.caption || '(tiada caption)')}</p>
       <div class="dlg__actions">
+        ${dariHari ? `<button class="btn btn--ghost" type="button" data-balik="${dariHari}">‹ Senarai</button>` : ''}
         ${a.idea ? `<a class="btn btn--ghost" href="#/idea/${a.idea.id}">Buka idea</a>` : ''}
         ${a.url ? `<a class="btn btn--ghost" href="${esc(a.url)}" target="_blank" rel="noopener">Lihat di ${PLATFORM_JD[a.platform]} ↗</a>` : ''}
-        <button class="btn btn--ink" type="button" id="jd-tutup">Tutup</button>
-      </div>`;
-    $('#jd-tutup').addEventListener('click', () => dlg.close());
-    view.querySelectorAll('#jd-dlg-isi a[href^="#/"]').forEach((x) => x.addEventListener('click', () => dlg.close()));
-    dlg.showModal();
+        <button class="btn btn--ink" type="button" data-tutup>Tutup</button>
+      </div>`);
   };
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener('close', () => { if (!dlg.open) tukarIsi(''); }); // mungkin dah dibuka semula
+  dlg.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-i]');
+    const balik = e.target.closest('[data-balik]');
+    if (k) { const a = acara[Number(k.dataset.i)]; buka(a, tarikhKL(a.masa)); }
+    else if (balik) bukaHari(balik.dataset.balik);
+    else if (e.target === dlg || e.target.closest('[data-tutup], a[href^="#/"]')) dlg.close();
+  });
+  // Thumbnail yang dah tiada di Zernio/Buffer: tunjuk ikon platform sahaja
+  [$('#jd-hari'), dlg].forEach((el) => el.addEventListener('error', (e) => {
+    const kotak = e.target.closest?.('.jd__thumb');
+    if (kotak) kotak.innerHTML = ikonJd(acara[Number(kotak.closest('[data-i]').dataset.i)].platform);
+    else if (e.target.matches?.('img.jd__media')) e.target.remove();
+  }, true));
 
   view.querySelector('.page--jd').addEventListener('click', (e) => {
     const lbl = e.target.closest('[data-i]');
-    if (lbl) { e.stopPropagation(); buka(acara[Number(lbl.dataset.i)]); return; }
+    if (lbl) { buka(acara[Number(lbl.dataset.i)]); return; }
     const petak = e.target.closest('.jd__petak');
-    if (petak) paparHari(petak.dataset.hari);
+    if (!petak) return;
+    paparHari(petak.dataset.hari);
+    if (!telefon.matches) bukaHari(petak.dataset.hari);
   });
 }
 

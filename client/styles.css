@@ -395,14 +395,15 @@ button { font: inherit; color: inherit; }
 .jd { margin-top: 18px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); }
 .jd__kepala, .jd__petak-semua { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .jd__kepala span { padding: 10px 12px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--line); }
-.jd__petak { position: relative; min-height: 96px; padding: 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--raised); cursor: default; }
+.jd__petak { position: relative; min-height: 96px; padding: 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--raised); cursor: pointer; }
+.jd__petak:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 .jd__petak:nth-child(7n) { border-right: 0; }
 .jd__petak.is-luar { background: var(--surface); }
 .jd__petak.is-luar .jd__no { opacity: .45; }
 /* Hari dah lepas: nombor dan latar dipudarkan */
 .jd__petak.is-lepas:not(.is-hari-ini) { background: color-mix(in srgb, var(--surface) 55%, var(--raised)); }
 .jd__petak.is-lepas:not(.is-hari-ini) .jd__no { opacity: .45; }
-.jd__no { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font: 500 13px/1 var(--mono); }
+.jd__no { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border: 0; border-radius: 999px; background: none; color: inherit; font: 500 13px/1 var(--mono); cursor: pointer; }
 .jd__petak.is-hari-ini { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--raised)); }
 .jd__petak.is-hari-ini .jd__no { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .jd__senarai { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
@@ -414,18 +415,26 @@ button { font: inherit; color: inherit; }
 .jd__ikon:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .jd__ikon.is-terbit .jd__svg { opacity: .4; }
 .jd__ikon.is-gagal::after { content: ''; position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--raised); }
-.jd__ikon:focus-visible, .jd__lbl:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.jd__lbl {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 12px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--raised); color: var(--ink); font: 500 14px/1.3 var(--sans); text-align: left; cursor: pointer;
+.jd__ikon:focus-visible, .jd__kad:focus-visible, .jd__no:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.jd__kad {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-width: 0; padding: 10px; margin-top: 8px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--raised); color: var(--ink); font: 500 14px/1.35 var(--sans); text-align: left; cursor: pointer;
 }
+.jd__kad:hover { border-color: var(--ink); }
+.jd__thumb { flex: none; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }
+.jd__thumb img, .jd__thumb video { display: block; width: 96px; height: 96px; object-fit: contain; pointer-events: none; }
+.jd__kad-isi { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.jd__kad-atas { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.jd__kad-atas .mono { margin-left: auto; }
+.jd__kad-teks { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.jd__kad-status { font-size: 12px; color: var(--muted); }
+.jd__kad-status.is-gagal { color: var(--danger); }
+.jd__media { display: block; max-width: 100%; max-height: 46vh; margin: 0 auto; border-radius: 10px; }
 .jd__platform { display: flex; align-items: center; gap: 8px; }
-.jd__jam { flex: none; font-size: 11px; opacity: .85; }
-.jd__cap { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.jd__tanda { flex: none; font-size: 12px; }
 .jd__hari { display: none; }
 .jd__caption { margin: 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
 .jd__dlg { width: min(520px, calc(100vw - 32px)); }
+.jd__dlg p { margin: 0; }
 .jd__dlg .dlg__actions { flex-wrap: wrap; }
 
 /* Telefon: ikon kecil dalam grid, tekan hari untuk senarai di bawah */
@@ -433,7 +442,7 @@ button { font: inherit; color: inherit; }
   .page--jd { width: calc(100% - 24px); }
   .jd__info { width: 100%; margin-left: 0; }
   .jd__kepala span { padding: 8px 0; text-align: center; font-size: 10px; }
-  .jd__petak { min-height: 58px; padding: 6px 2px; text-align: center; cursor: pointer; }
+  .jd__petak { min-height: 58px; padding: 6px 2px; text-align: center; }
   .jd__no { min-width: 24px; height: 24px; font-size: 12px; }
   .jd__senarai { justify-content: center; gap: 3px; margin-top: 3px; }
   .jd__ikon { width: 14px; height: 14px; border-radius: 0; pointer-events: none; }

@@ -42,3 +42,20 @@ test('acaraBuffer: status disamakan dengan Zernio, draf dan post dari app disoro
   assert.deepEqual(acaraBuffer({ ...post, via: 'network', status: 'sent' }), []);
   assert.deepEqual(acaraBuffer({ ...post, channelService: 'linkedin' }), []);
 });
+
+test('preview: cover TikTok, thumbnail YouTube, gambar dan video Buffer, https sahaja', () => {
+  const asas = { _id: 'p3', status: 'scheduled', scheduledFor: '2026-12-29T13:00:00Z' };
+  const video = { type: 'video', url: 'https://m/v.mp4', thumbnail: 'https://m/t.jpg' };
+  const [tt, yt] = keAcara({ ...asas, mediaItems: [video], platforms: [
+    { platform: 'tiktok', platformSpecificData: { tiktokSettings: { videoCoverImageUrl: 'https://m/c.jpg' } } },
+    { platform: 'youtube', platformSpecificData: { title: 'Tajuk' } }] });
+  assert.deepEqual([tt.gambar, tt.video, tt.tajuk], ['https://m/c.jpg', 'https://m/v.mp4', '']);
+  assert.deepEqual([yt.gambar, yt.tajuk], ['https://m/t.jpg', 'Tajuk']);
+  const [tiada] = keAcara({ ...asas, platforms: [{ platform: 'tiktok' }] });
+  assert.deepEqual([tiada.gambar, tiada.video], ['', '']);
+  const b = { id: 'b', status: 'scheduled', dueAt: '2026-12-29T13:00:00Z', channelService: 'threads' };
+  const [g] = acaraBuffer({ ...b, assets: [{ mimeType: 'image/png', source: 'https://b/g.png', thumbnail: '' }] });
+  assert.deepEqual([g.gambar, g.video], ['https://b/g.png', '']);
+  const [j] = acaraBuffer({ ...b, assets: [{ mimeType: 'video/mp4', source: 'javascript:1', thumbnail: 'http://b/t' }] });
+  assert.deepEqual([j.gambar, j.video], ['', '']);
+});

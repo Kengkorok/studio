@@ -59,6 +59,7 @@ Jalan dalam Docker di server rumah, dibuka melalui Cloudflare Tunnel dan dikunci
   - Link rujukan yang sama tak jadi pendua: nota baru ditambah pada idea sedia ada.
   - Thumbnail disimpan dalam `data/uploads/idea/` (link CDN TikTok luput).
 - **Jadual media sosial:** tab **Jadual** papar post TikTok dan YouTube dari [Zernio](https://zernio.com), serta Instagram, Facebook dan Threads dari [Buffer](https://buffer.com), dalam satu kalendar sebulan bermula Isnin.
+  - Grid papar ikon platform sahaja. Tekan kotak tarikh untuk senarai preview hari tu (thumbnail, masa, status), atau tekan ikon untuk terus ke butiran post. Di telefon, senarai keluar di bawah grid.
   - Baca sahaja: jadual diurus dan auto-post kekal di Zernio dan Buffer. Perlu `ZERNIO_API_KEY` dan `BUFFER_API_KEY` (key read-only) dalam `.env`. Kalau satu key tiada atau gagal, sumber yang lagi satu tetap dipapar.
   - Setiap post ialah satu ikon platform. Ikon pudar = dah terbit, titik merah = gagal atau masa dah lepas tapi belum terbit.
   - Klik ikon untuk caption penuh, status, mesej ralat dan pautan ke video. Kalau idea dalam bank ada `zernio_post_id` yang sama, keluar butang **Buka idea**.

@@ -30,6 +30,24 @@ export function julatGrid(bulan) {
   return { dari: iso(mula), hingga: iso(tamat) };
 }
 
+const https = (u) => (typeof u === 'string' && /^https:\/\//.test(u) ? u : '');
+
+// Media pertama sahaja, cukup untuk preview
+function mediaZernio(post, p) {
+  const m = post.mediaItems?.[0];
+  if (!m) return { gambar: '', video: '' };
+  const video = m.type === 'video' ? https(m.url) : '';
+  const cover = https(p.platformSpecificData?.tiktokSettings?.videoCoverImageUrl);
+  return { gambar: cover || https(m.thumbnail) || (m.type === 'image' ? https(m.url) : ''), video };
+}
+
+function mediaBuffer(post) {
+  const m = post.assets?.[0];
+  if (!m) return { gambar: '', video: '' };
+  const jenis = String(m.mimeType || '');
+  return { gambar: https(m.thumbnail) || (jenis.startsWith('image/') ? https(m.source) : ''), video: jenis.startsWith('video/') ? https(m.source) : '' };
+}
+
 // Post Zernio -> satu acara untuk setiap platform TikTok/YouTube
 export function keAcara(post, ideaDari = () => null) {
   if (!STATUS_PAPAR.includes(post.status)) return [];
@@ -43,7 +61,9 @@ export function keAcara(post, ideaDari = () => null) {
         masa,
         status: post.status,
         statusPlatform: p.status || '',
+        tajuk: String(p.platformSpecificData?.title || '').trim(),
         caption: String(post.content || post.title || '').trim(),
+        ...mediaZernio(post, p),
         akaun: p.username || '',
         url: p.platformPostUrl || '',
         ralat: p.errorMessage || '',
@@ -66,9 +86,11 @@ export function acaraBuffer(post) {
     masa,
     status,
     statusPlatform: '',
+    tajuk: '',
     caption: String(post.text || '').trim(),
+    ...mediaBuffer(post),
     akaun: post.channel?.name || '',
-    url: /^https:\/\//.test(post.externalLink || '') ? post.externalLink : '',
+    url: https(post.externalLink),
     ralat: post.error?.message || '',
     idea: null,
   }];
@@ -97,7 +119,7 @@ export const Q_POST = `query Jadual($org: OrganizationId!, $dari: DateTime!, $hi
     filter: { status: [scheduled, sending, sent, error], dueAt: { start: $dari, end: $hingga } },
     sort: [{ field: dueAt, direction: asc }]
   }) {
-    edges { node { id status via text dueAt sentAt externalLink channelService channel { name } error { message } } }
+    edges { node { id status via text dueAt sentAt externalLink channelService channel { name } error { message } assets { mimeType source thumbnail } } }
     pageInfo { hasNextPage endCursor }
   }
 }`;

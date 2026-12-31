@@ -127,8 +127,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/home/safibnrahman/studio
-ExecStart=/home/safibnrahman/studio/deploy.sh
 Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# guard: sebelum deploy.sh ada dalam branch server, timer cuma langkau (tak error)
+ExecStart=/usr/bin/bash -c 'if [ -x deploy.sh ]; then exec ./deploy.sh; fi; echo "deploy.sh belum ada pada branch ini — langkau"'
 EOF
 
 cat > ~/.config/systemd/user/studio-deploy.timer <<'EOF'

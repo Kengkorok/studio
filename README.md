@@ -110,6 +110,57 @@ Buka https://studio.korokk.com.
 
 Port hanya dibuka di `127.0.0.1:8460`, jadi Studio tak boleh dicapai dari LAN atau internet kecuali melalui tunnel. Server juga sahkan JWT Cloudflare Access pada setiap permintaan. Tanpa `ACCESS_TEAM_DOMAIN` dan `ACCESS_AUD`, Studio mengunci diri.
 
+### 4. Auto-deploy (push → live)
+
+`deploy.sh` tarik `main` terkini dari GitHub, bina semula imej, dan tunggu `healthz` lulus. Skrip ni idempotent: kalau tiada commit baharu, ia berhenti tanpa buat apa-apa. Kalau ada fail belum commit di server, ia **tak** deploy (supaya kerja tak hilang).
+
+Server rumah tak boleh dicapai dari GitHub, jadi deploy dicetuskan oleh timer pada server sendiri, bukan webhook:
+
+```bash
+mkdir -p ~/.config/systemd/user
+
+cat > ~/.config/systemd/user/studio-deploy.service <<'EOF'
+[Unit]
+Description=Auto-deploy Studio (git pull + docker compose build)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/safibnrahman/studio
+Environment=PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# guard: sebelum deploy.sh ada dalam branch server, timer cuma langkau (tak error)
+ExecStart=/usr/bin/bash -c 'if [ -x deploy.sh ]; then exec ./deploy.sh; fi; echo "deploy.sh belum ada pada branch ini — langkau"'
+EOF
+
+cat > ~/.config/systemd/user/studio-deploy.timer <<'EOF'
+[Unit]
+Description=Semak repo Studio setiap 2 minit untuk update baharu
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+Persistent=true
+Unit=studio-deploy.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl --user daemon-reload
+systemctl --user enable --now studio-deploy.timer
+```
+
+Kalau timer perlu jalan walaupun tiada sesi login: `loginctl enable-linger $USER` (server ni dah aktif).
+
+Semak status dan log:
+
+```bash
+systemctl --user list-timers studio-deploy.timer
+journalctl --user -u studio-deploy -n 30 --no-pager
+```
+
+Manual: `./deploy.sh`. Pull tanpa bina semula: `SKIP_BUILD=1 ./deploy.sh`.
+
 ## Env
 
 | Env | Wajib | Guna |

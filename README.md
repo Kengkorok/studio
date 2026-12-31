@@ -75,6 +75,7 @@ Jalan dalam Docker di server rumah, dibuka melalui Cloudflare Tunnel dan dikunci
   - Browser yang buka Studio dapat cookie `korok_abai` pada `.korokk.com` dan tak dikira. Peranti lain: buka `korokk.com/?abai=1` sekali (`?abai=0` untuk batal).
   - Bilangan komen GitHub (giscus) perlukan permission **Discussions: Read** pada token.
 - **Tema:** cerah/gelap ikut sistem, dengan butang tukar.
+- **Log keluar:** butang di bar atas simpan perubahan dulu, kemudian tamatkan sesi Cloudflare Access (untuk semua app yang guna Access yang sama).
 - **Phone:** toolbar duduk di atas papan kekunci.
 
 ## Pasang di server rumah

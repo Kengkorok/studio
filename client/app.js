@@ -280,11 +280,25 @@ $('#tema').addEventListener('click', () => {
   try { localStorage.setItem('studio-tema', root.dataset.theme); } catch {}
 });
 
+// ---------- Log keluar ----------
+
+// Editor dan Laman letak fungsi simpan masing-masing di sini
+let simpanDulu = null;
+$('#keluar').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  await simpanDulu?.();
+  btn.disabled = false;
+  // Cloudflare Access tamatkan sesi. Kalau simpan tadi gagal, beforeunload tanya dulu sebelum keluar
+  location.assign('/cdn-cgi/access/logout');
+});
+
 // ---------- Router ----------
 
 let cleanup = null;
 async function route() {
   if (cleanup) { await cleanup(); cleanup = null; }
+  simpanDulu = null;
   const hash = location.hash.slice(1) || '/';
   const nav = hash.startsWith('/komen') ? 'komen' : hash.startsWith('/statistik') ? 'statistik' : hash.startsWith('/feed') ? 'feed' : hash.startsWith('/laman') ? 'laman' : hash.startsWith('/idea') ? 'idea' : hash.startsWith('/jadual') ? 'jadual' : 'tulisan';
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-on', a.dataset.nav === nav));
@@ -1036,6 +1050,7 @@ async function editorView(id) {
 
   const beforeUnload = (e) => { if (Object.keys(pending).length) { flush(); e.preventDefault(); } };
   addEventListener('beforeunload', beforeUnload);
+  simpanDulu = flush;
 
   syncTools();
   if (!d.title) titleEl.focus();
@@ -2096,6 +2111,7 @@ async function lamanView() {
   render();
   const beforeUnload = (e) => { if (pending) { simpan(); e.preventDefault(); } };
   addEventListener('beforeunload', beforeUnload);
+  simpanDulu = simpan;
   cleanup = async () => {
     removeEventListener('beforeunload', beforeUnload);
     await simpan();
@@ -2113,6 +2129,7 @@ if (/(^|\.)korokk\.com$/.test(location.hostname)) {
   try {
     me = await api('/api/me');
     $('#site-link').href = `${me.site}/blog/`;
+    $('#keluar').hidden = me.auth !== 'access'; // tanpa Access (dev) tiada sesi untuk ditamatkan
     if (me.komen) api('/api/komen?status=menunggu').then((k) => setBadge(k.length)).catch(() => {});
   } catch {}
   route();
